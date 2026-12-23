@@ -1,0 +1,66 @@
+[
+  {
+    "id": "KB-BIS-01",
+    "title": "BIS HUID Gold & Kundan/Polki Exemption Standard",
+    "category": "Royal Jewellery",
+    "keywords": ["gold", "kundan", "polki", "jadau", "necklace", "bangle", "22k", "hallmark", "huid", "carat"],
+    "guidance": "Modern hallmarked Indian gold carries three marks: BIS logo, purity grade (e.g., 22K916), and a 6-digit alphanumeric HUID verifiable in the BIS Care app (which also stores article photos and weight). Crucially, Kundan, Polki, and Jadau heirloom jewellery are exempt from mandatory hallmarking, and old family gold may pre-date HUID—requiring non-destructive XRF testing at a BIS-recognised Assaying and Hallmarking Centre (AHC) plus stone-weight deduction.",
+    "verificationStandard": "BIS Care HUID Lookup + XRF Assay at Recognised AHC"
+  },
+  {
+    "id": "KB-GEM-02",
+    "title": "Natural vs. Synthetic Gemstone & Uncut Diamond Checks",
+    "category": "Royal Jewellery",
+    "keywords": ["diamond", "polki", "emerald", "ruby", "sapphire", "tourmaline", "gemstone", "ring", "earrings"],
+    "guidance": "Smartphone cameras cannot separate natural Zambian/Colombian emeralds from glass-filled imitations, nor syndicate polki from foil-backed glass or CVD lab diamonds. Unset foil backing in antique jadau hides inclusions and adds weight. Always require an independent IGI or GIA gemological dossier before releasing escrow.",
+    "verificationStandard": "IGI / GIA Independent Gemological Certificate"
+  },
+  {
+    "id": "KB-SIL-03",
+    "title": "Indian Silver & Antique Silverware Assaying",
+    "category": "Royal Jewellery",
+    "keywords": ["silver", "chandi", "payal", "anklet", "coin", "utensil", "925", "sterling"],
+    "guidance": "Silver hallmarking in India uses voluntary HUID under IS 2112:2025 across eight purity grades (800 to 999 ppt). Older colonial or princely silverware often carries British Raj maker marks (Hamilton & Co, Orr Madras) rather than BIS stamps; verify acid/XRF purity to rule out silver-plated brass or German silver (nickel alloy).",
+    "verificationStandard": "XRF Silver Purity Test (IS 2112:2025)"
+  },
+  {
+    "id": "KB-BRZ-04",
+    "title": "Chola, Bastar Dokra & Temple Bronze Authenticity Cues",
+    "category": "Temple Bronzes",
+    "keywords": ["brass", "bronze", "chola", "dokra", "idol", "nataraja", "statue", "sculpture", "panchaloha", "patina"],
+    "guidance": "Genuine lost-wax (cire perdue) Indian bronzes show organic hand-chased detailing, worn devotional touch-points (smooth knees/hands), and layered natural oxidation rather than uniform acid-green chemical patina. Modern sand-cast replicas frequently reveal faint vertical mold seams along the sides and overly sharp, machine-buffed edges.",
+    "verificationStandard": "Metallurgical Alloy Check & Lost-Wax Seam Inspection"
+  },
+  {
+    "id": "KB-HOR-05",
+    "title": "Vintage Indian & Swiss Mechanical Horology (HMT, Favre-Leuba, Omega)",
+    "category": "Vintage Horology",
+    "keywords": ["watch", "hmt", "pilot", "janata", "favre", "omega", "rolex", "dial", "mechanical", "chronograph"],
+    "guidance": "India's vintage watch market is flooded with 'Mumbai Specials'—repainted aftermarket dials paired with frankensteined movements. Authentic HMT Janata/Pilot or mid-century Swiss pieces should show crisp original serif dial printing, consistent lume aging between hands and indices, and matching caseback serial/calibre numbers inspected with the caseback opened.",
+    "verificationStandard": "Open-Caseback Calibre Inspection & Stolen Serial Check"
+  },
+  {
+    "id": "KB-TEX-06",
+    "title": "Heirloom Banarasi, Kanjeevaram & Pure Zari Textile Appraisal",
+    "category": "Heirloom Textiles",
+    "keywords": ["saree", "banarasi", "kanjeevaram", "zari", "silk", "shawl", "pashmina", "pichwai", "textile", "brocade"],
+    "guidance": "Pre-1970s heirloom Banarasi and Kanjeevaram weaves often used real silver-core gold-electroplated zari (kadwa weave shows zero loose floating threads on the reverse). Modern tested zari uses copper or metallic polyester that lacks weight and warm antique tarnish. Inspect reverse weave floats and perform a micro-burn or silver-content test on a loose fringe thread.",
+    "verificationStandard": "Handloom Reverse-Weave Inspection & Zari Metal Assay"
+  },
+  {
+    "id": "KB-CON-07",
+    "title": "British India, Mughal & Princely State Numismatics",
+    "category": "Antique Coins",
+    "keywords": ["coin", "rupee", "mohur", "mughal", "victoria", "george", "princely", "currency", "silver coin"],
+    "guidance": "High-value Indian coins (Victoria Empress rupees, gold mohurs, princely state issues) are heavily counterfeited via cast copies. Always check exact gram weight (standard British India silver rupee is 11.66g, 91.7% silver), edge reeding sharpness, and die-strike crispness rather than trusting visual luster alone.",
+    "verificationStandard": "Precision Weight/Diameter Check & Numismatic Grading"
+  },
+  {
+    "id": "KB-ASI-08",
+    "title": "Antiquities and Art Treasures Act (1972) — 100-Year Legal Rule",
+    "category": "Legal & Compliance",
+    "keywords": ["100", "century", "asi", "antiquity", "museum", "legal", "sculpture", "painting", "manuscript", "1972"],
+    "guidance": "Under India's Antiquities and Art Treasures Act (1972), sculptures, paintings, and artworks over 100 years old (75 years for manuscripts) cannot be exported privately and commercial dealing requires licensing. Notified antiquities must be registered with an ASI Registering Officer (Section 14) and ownership transfers must be formally intimated (Section 17). Museum visibility must stay strictly opt-in, and final sale deeds must be executed through an enrolled advocate.",
+    "verificationStandard": "ASI Registration Check + Enrolled Advocate Sale Deed"
+  }
+]
