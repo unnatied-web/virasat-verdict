@@ -1,0 +1,109 @@
+export type UserRole = "buyer" | "seller" | "museum";
+
+export type ArtifactCategory =
+  | "Royal Jewellery"
+  | "Temple Bronzes"
+  | "Vintage Horology"
+  | "Heirloom Textiles"
+  | "Antique Coins"
+  | "Art & Curios";
+
+export type DealState =
+  | "LISTED"
+  | "LAB_VERIFICATION_REQUIRED"
+  | "ESCROW_LOCKED"
+  | "ADVOCATE_HANDOFF_SCHEDULED"
+  | "OWNERSHIP_TRANSFERRED";
+
+export type BuyerVerdict =
+  | "FAIR_PRICE"
+  | "OVERPRICED"
+  | "HIGH_RISK_VERIFY_FIRST";
+
+export interface CityCoords {
+  name: string;
+  state: string;
+  lat: number;
+  lng: number;
+}
+
+export interface KnowledgeChunk {
+  id: string;
+  title: string;
+  category: ArtifactCategory | "Legal & Compliance";
+  keywords: string[];
+  guidance: string;
+  verificationStandard: string;
+}
+
+export interface RiskEvaluation {
+  requiresPhysicalLabCheck: boolean;
+  recommendedVerificationCenter: string;
+  possibleAntiquityOver100Years: boolean;
+  guardrailFlags: string[];
+}
+
+export interface SellerAppraisal {
+  itemTitle: string;
+  category: ArtifactCategory;
+  estimatedEra: string;
+  materialAssessment: string;
+  estimatedValueINR: { min: number; max: number };
+  confidenceScore: number;
+  requiresPhysicalLabCheck: boolean;
+  recommendedVerificationCenter: string;
+  possibleAntiquityOver100Years: boolean;
+  listingSummary: string;
+  ragCitations: string[];
+  guardrailFlags: string[];
+  providerUsed?: string;
+}
+
+export interface BuyerAudit {
+  verdict: BuyerVerdict;
+  independentValueINR: { min: number; max: number };
+  redFlags: string[];
+  questionsToAskInPerson: string[];
+  mandatoryBeforePayment: string[];
+  buyerRecommendation: string;
+  ragCitations: string[];
+  cached?: boolean;
+  latencyMs?: number;
+  providerUsed?: string;
+}
+
+export interface ArtifactListing {
+  id: string;
+  title: string;
+  category: ArtifactCategory;
+  era: string;
+  material: string;
+  askingPriceINR: number;
+  estimatedValueINR: { min: number; max: number };
+  confidenceScore: number;
+  city: string;
+  sellerName: string;
+  imageUrl: string;
+  editorialImageUrl?: string;
+  summary: string;
+  provenanceNote: string;
+  hasCertificate: boolean;
+  certificateName?: string;
+  requiresPhysicalLabCheck: boolean;
+  recommendedVerificationCenter: string;
+  possibleAntiquityOver100Years: boolean;
+  museumOptIn: boolean;
+  curatorRequested?: boolean;
+  dealState: DealState;
+  createdAt: string;
+}
+
+export interface FeeBreakdown {
+  itemPriceINR: number;
+  feeRatePercent: number;
+  totalServiceFeeINR: number;
+  buyerFeeINR: number;
+  sellerFeeINR: number;
+  buyerTotalPayableINR: number;
+  sellerNetPayoutINR: number;
+}
