@@ -187,15 +187,23 @@ export async function POST(request: Request) {
       .eq("id", listingId)
       .maybeSingle();
 
-    if (fetchError || !row) {
+     if (fetchError) {
+      console.error("[BuyerAgent] Supabase fetchError:", fetchError);
+      return NextResponse.json(
+        { error: `DB error: ${fetchError.message}` },
+        { status: 500 }
+      );
+    }
+
+    if (!row) {
       return NextResponse.json(
         {
-          error:
-            "This piece is either a showcase sample or no longer in the live vault. Buyer AI only audits live seller listings.",
+          error: `Listing ID "${listingId}" was not found in public.listings.`,
         },
         { status: 400 }
       );
     }
+
 
     const cacheKey = `${row.id}:${row.asking_price_inr}:${Boolean(
       row.has_certificate
