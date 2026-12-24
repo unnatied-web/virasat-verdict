@@ -16,18 +16,12 @@ import {
   Scale,
   Send,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Store,
   X,
 } from "lucide-react";
 import { calculateDistanceKm, getProximityLabel } from "@/data/indianCities";
-import {
-  canTransitionDeal,
-  DEAL_STAGE_ORDER,
-  getNextDealState,
-} from "@/lib/dsa/dealGraph";
-import { formatDealStateLabel, formatINR } from "@/lib/format";
+import { formatINR } from "@/lib/format";
 import {
   calculateAgeFromDob,
   completeAdultVerificationSupabase,
@@ -60,7 +54,7 @@ interface ListingDetailModalProps {
   initialTab?: "dossier" | "messages";
   onClose: () => void;
   onToggleSave: (listingId: string) => void;
-  onAdvanceDealState: (listingId: string, nextState: DealState) => void;
+  onAdvanceDealState?: (listingId: string, nextState: DealState) => void;
   onSendMessage: (
     listing: ArtifactListing,
     text: string,
@@ -154,7 +148,6 @@ export function ListingDetailModal({
   initialTab = "dossier",
   onClose,
   onToggleSave,
-  onAdvanceDealState,
   onSendMessage,
   onAuditCompleted,
   onSwitchListing,
@@ -169,10 +162,6 @@ export function ListingDetailModal({
   const [sampleBlockedNotice, setSampleBlockedNotice] = useState<string | null>(
     null
   );
-  const [dealNotice, setDealNotice] = useState<{
-    type: "error" | "success";
-    message: string;
-  } | null>(null);
   const [messageDraft, setMessageDraft] = useState("");
 
   // Interactive Strict Buyer AI Follow-Up Chat
@@ -194,14 +183,12 @@ export function ListingDetailModal({
 
   const auditSectionRef = useRef<HTMLElement | null>(null);
 
-  // Reset audit & chat when switching to an alternative listing
   useEffect(() => {
     setAudit(null);
     setAuditError(null);
     setChatHistory([]);
     setChatError(null);
     setSampleBlockedNotice(null);
-    setDealNotice(null);
   }, [listing.id]);
 
   useEffect(() => {
@@ -220,11 +207,6 @@ export function ListingDetailModal({
   }, [auditing]);
 
   const distanceKm = calculateDistanceKm(activeCity, listing.city);
-  const nextStage = getNextDealState(
-    listing.dealState,
-    listing.requiresPhysicalLabCheck
-  );
-  const currentStageIndex = DEAL_STAGE_ORDER.indexOf(listing.dealState);
   const isOwner = Boolean(currentUser && listing.sellerId === currentUser.id);
   const isSample = Boolean(listing.isSample);
   const isVerifiedAdult = Boolean(
@@ -317,7 +299,6 @@ export function ListingDetailModal({
         throw new Error("Please sign in again to run the Buyer AI audit.");
       }
 
-      // Poison-proof: only listingId is sent; server fetches real listing & photo from Supabase
       const response = await fetch("/api/buyer-agent", {
         method: "POST",
         headers: {
@@ -420,39 +401,6 @@ export function ListingDetailModal({
       );
     } finally {
       setChatLoading(false);
-    }
-  };
-
-  const attemptStageTransition = (targetState: DealState) => {
-    if (isSample) {
-      setSampleBlockedNotice(SAMPLE_BLOCK_TEXT);
-      setDealNotice({ type: "error", message: SAMPLE_BLOCK_TEXT });
-      return;
-    }
-
-    if (targetState === listing.dealState) return;
-    const check = canTransitionDeal(
-      listing.dealState,
-      targetState,
-      listing.requiresPhysicalLabCheck
-    );
-
-    if (!check.allowed) {
-      setDealNotice({
-        type: "error",
-        message: check.reason || "Transition blocked by Safety Checklist.",
-      });
-      return;
-    }
-
-    onAdvanceDealState(listing.id, targetState);
-    if (currentUser) {
-      setDealNotice({
-        type: "success",
-        message: `Offline safety checklist updated to: ${formatDealStateLabel(
-          targetState
-        )}.`,
-      });
     }
   };
 
@@ -1459,132 +1407,32 @@ export function ListingDetailModal({
                   </>
                 )}
               </section>
-
-              {/* Off-Platform Disclaimer + Safety Checklist */}
-              <section className="border-t border-[#EFE9DF] bg-white px-4 py-7 sm:px-10 sm:py-8">
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-                  <div className="lg:col-span-5">
-                    <div className="flex items-center gap-2 text-[10px] tracking-[0.22em] uppercase text-[#6B141E]">
-                      <Scale className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>STRICT OFF-PLATFORM DISCLAIMER</span>
-                    </div>
-                    <div className="mt-3 space-y-2 border border-[#E6DDD0] bg-[#FAF7F2] p-4 text-xs leading-relaxed text-[#5A534B] sm:p-5">
-                      <p className="text-[#14110F]">
-                        <strong>
-                          No buying, payments, or escrow on this website.
-                        </strong>{" "}
-                        VirasatVerdict strictly connects 18+ adult collectors
-                        and artisans for discovery.
-                      </p>
-                      <p>
-                        All pricing, physical lab tests, legal compliance, and
-                        meetups happen independently outside this site at your
-                        own discretion.
-                      </p>
-                      {onOpenTerms && (
-                        <button
-                          type="button"
-                          onClick={onOpenTerms}
-                          className="cursor-pointer border-b border-[#6B141E] pb-0.5 text-[10px] font-medium tracking-[0.18em] uppercase text-[#6B141E] hover:text-[#14110F]"
-                        >
-                          READ FULL TERMS &amp; SAFETY RULES
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-7">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-[10px] tracking-[0.2em] uppercase text-[#14110F]">
-                        <ShieldCheck
-                          className="h-3.5 w-3.5 text-[#6B141E]"
-                          strokeWidth={1.5}
-                        />
-                        <span>OFFLINE PERSONAL SAFETY CHECKLIST</span>
-                      </div>
-                      <span className="text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
-                        {isSample
-                          ? "SAMPLE LOCKED"
-                          : formatDealStateLabel(listing.dealState)}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                      {DEAL_STAGE_ORDER.map((stage, idx) => {
-                        const isCompleted = idx < currentStageIndex;
-                        const isCurrent = idx === currentStageIndex;
-                        return (
-                          <button
-                            key={stage}
-                            type="button"
-                            onClick={() => attemptStageTransition(stage)}
-                            className={`cursor-pointer border p-2.5 text-left transition-colors sm:p-3 ${
-                              isCurrent
-                                ? "border-[#6B141E] bg-[#6B141E] text-white"
-                                : isCompleted
-                                  ? "border-[#9C7A42]/50 bg-[#FAF7F2] text-[#14110F]"
-                                  : "border-[#E6DDD0] bg-white text-[#7A7269] hover:border-[#14110F]"
-                            }`}
-                          >
-                            <p className="text-[9px] tracking-[0.18em] opacity-75">
-                              STEP 0{idx + 1}
-                            </p>
-                            <p className="mt-1 text-[10px] font-medium leading-snug tracking-[0.06em] uppercase">
-                              {formatDealStateLabel(stage)}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {dealNotice && (
-                      <div
-                        className={`mt-3 border p-3 text-xs ${
-                          dealNotice.type === "error"
-                            ? "border-[#6B141E]/40 bg-[#FDF2F3] text-[#6B141E]"
-                            : "border-[#2D5A3D]/35 bg-[#F2F7F4] text-[#2D5A3D]"
-                        }`}
-                      >
-                        {dealNotice.message}
-                      </div>
-                    )}
-
-                    <div className="mt-4">
-                      {isSample ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSampleBlockedNotice(SAMPLE_BLOCK_TEXT);
-                            setDealNotice({
-                              type: "error",
-                              message: SAMPLE_BLOCK_TEXT,
-                            });
-                          }}
-                          className="w-full cursor-pointer border border-[#6B141E] bg-[#FDF2F3] px-6 py-3 text-[10px] tracking-[0.2em] uppercase text-[#6B141E] sm:w-auto"
-                        >
-                          SAMPLE PRODUCT · NOT FOR SALE
-                        </button>
-                      ) : nextStage ? (
-                        <button
-                          type="button"
-                          onClick={() => attemptStageTransition(nextStage)}
-                          className="w-full cursor-pointer border border-[#14110F] bg-[#14110F] px-6 py-3 text-[10px] tracking-[0.2em] uppercase text-white transition-colors hover:border-[#6B141E] hover:bg-[#6B141E] sm:w-auto"
-                        >
-                          {currentUser
-                            ? `MARK CHECKLIST: ${formatDealStateLabel(nextStage)}`
-                            : "SIGN IN TO TRACK CHECKLIST"}
-                        </button>
-                      ) : (
-                        <span className="inline-block border border-[#2D5A3D] bg-[#F2F7F4] px-5 py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#2D5A3D]">
-                          OFF-PLATFORM CHECKLIST COMPLETED
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </section>
             </>
           )}
+
+          {/* Compact Bottom Terms & Off-Platform Note */}
+          <div className="flex flex-col items-start justify-between gap-2 border-t border-[#EFE9DF] bg-white px-4 py-3.5 text-[11px] text-[#7A7269] sm:flex-row sm:items-center sm:px-10">
+            <p className="flex items-center gap-2 leading-snug">
+              <Scale
+                className="h-3.5 w-3.5 shrink-0 text-[#6B141E]"
+                strokeWidth={1.5}
+              />
+              <span>
+                VirasatVerdict only connects 18+ collectors &amp; artisans — all
+                lab checks, pricing, and payments happen independently outside
+                this site.
+              </span>
+            </p>
+            {onOpenTerms && (
+              <button
+                type="button"
+                onClick={onOpenTerms}
+                className="shrink-0 cursor-pointer border-b border-[#6B141E] pb-0.5 text-[10px] font-medium tracking-[0.18em] uppercase text-[#6B141E] hover:text-[#14110F]"
+              >
+                TERMS &amp; CONDITIONS
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
