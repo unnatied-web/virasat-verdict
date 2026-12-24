@@ -11,7 +11,7 @@ Designed with an Indian haute couture editorial aesthetic (gallery whitespace, o
 ### 1. Strictly Isolated Dual-Agent AI Pipeline
 - **Seller Cataloging Agent (`POST /api/seller-agent`)**: Appraises uploaded heirloom photographs into structured JSON (era, material assessment, realistic INR range, confidence score, auction-house summary) grounded in local Indian heritage compliance standards.
 - **Skeptical Buyer Audit Agent (`POST /api/buyer-agent`)**: Completely isolated from the seller session. Independently evaluates asking prices (`FAIR_PRICE`, `OVERPRICED`, `HIGH_RISK_VERIFY_FIRST`), flags visual/provenance risks, generates in-person meetup questions, and enforces pre-payment checks.
-- **Model-Agnostic Adapter (`src/lib/aiProvider.ts`)**: Uses the official `@google/genai` SDK (`gemini-2.5-flash` with `gemini-2.0-flash` fallback) and supports switching to a local open-source VLM via Ollama (`AI_PROVIDER=ollama`).
+- **Model-Agnostic Adapter (`src/lib/aiProvider.ts`)**: Uses the official `@google/genai` SDK (`gemini-3.8-flash` with `gemini-2.5-flash` fallback) and supports switching to a local open-source VLM via Ollama (`AI_PROVIDER=ollama`).
 
 ### 2. Custom DSA Engine (`src/lib/dsa/`)
 | Module | Data Structure | Purpose | Complexity |

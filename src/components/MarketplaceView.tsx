@@ -4,12 +4,19 @@ import { useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  Eye,
   Heart,
   Landmark,
+  MapPin,
   Scale,
   ShieldCheck,
+  TrendingUp,
 } from "lucide-react";
-import { calculateDistanceKm, getProximityLabel } from "@/data/indianCities";
+import {
+  calculateDistanceKm,
+  getProximityLabel,
+  getStateForCity,
+} from "@/data/indianCities";
 import { EDITORIAL_PILLARS } from "@/data/seedListings";
 import { extractClosestK } from "@/lib/dsa/minHeap";
 import { ArtifactTrie } from "@/lib/dsa/trie";
@@ -29,6 +36,8 @@ interface MarketplaceViewProps {
   onOpenSellerAtelier: () => void;
 }
 
+type GallerySortMode = "most_viewed" | "nearest";
+
 const ALL_CATEGORIES: Array<"ALL" | ArtifactCategory> = [
   "ALL",
   "Royal Jewellery",
@@ -38,6 +47,68 @@ const ALL_CATEGORIES: Array<"ALL" | ArtifactCategory> = [
   "Antique Coins",
   "Art & Curios",
 ];
+
+function getItemSearchKeywords(item: ArtifactListing): string {
+  const combined =
+    `${item.title} ${item.category} ${item.material} ${item.summary}`.toLowerCase();
+  const extra: string[] = [];
+
+  if (
+    item.category === "Royal Jewellery" ||
+    /(ring|haar|necklace|jhumka|earring|bangle|bracelet|kundan|polki|gold|ruby)/i.test(
+      combined
+    )
+  ) {
+    extra.push("jewellery jewelry ornament ornaments");
+  }
+  if (/(ring|anguthi|signet)/i.test(combined)) {
+    extra.push("ring rings");
+  }
+  if (/(haar|necklace|choker|pendant|chain)/i.test(combined)) {
+    extra.push("necklace necklaces pendant haar");
+  }
+  if (/(jhumka|earring|stud|bali)/i.test(combined)) {
+    extra.push("earring earrings jhumka jhumkas");
+  }
+  if (
+    item.category === "Heirloom Textiles" ||
+    /(saree|sari|silk|banarasi|shawl|weave|handloom)/i.test(combined)
+  ) {
+    extra.push("saree sarees sari textile textiles handloom cloth fabric");
+  }
+  if (
+    item.category === "Antique Coins" ||
+    /(coin|rupee|mohur|numismatic)/i.test(combined)
+  ) {
+    extra.push("coin coins currency silver numismatics");
+  }
+  if (
+    item.category === "Vintage Horology" ||
+    /(watch|horology|hmt|janata|clock)/i.test(combined)
+  ) {
+    extra.push("watch watches timepiece horology");
+  }
+  if (
+    item.category === "Temple Bronzes" ||
+    /(bronze|nataraja|idol|statue|sculpture)/i.test(combined)
+  ) {
+    extra.push("bronze bronzes sculpture statue idol murti");
+  }
+  if (
+    item.category === "Art & Curios" ||
+    /(painting|canvas|lamp|vessel|dokra|bidri|art)/i.test(combined)
+  ) {
+    extra.push("art artwork painting paintings curio decor lamp vessel craft");
+  }
+
+  return extra.join(" ");
+}
+
+function getListingViews(item: ArtifactListing): number {
+  const impressions = item.insights?.impressions ?? 0;
+  const detailViews = item.insights?.detailViews ?? 0;
+  return impressions + detailViews;
+}
 
 export function MarketplaceView({
   listings,
@@ -53,6 +124,7 @@ export function MarketplaceView({
   const [selectedCategory, setSelectedCategory] = useState<
     "ALL" | ArtifactCategory
   >("ALL");
+  const [sortMode, setSortMode] = useState<GallerySortMode>("most_viewed");
   const slideRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLElement>(null);
   const flippedOnceRef = useRef<Set<string>>(new Set());
@@ -60,8 +132,10 @@ export function MarketplaceView({
   const trie = useMemo(() => {
     const index = new ArtifactTrie();
     for (const item of listings) {
+      const stateName = getStateForCity(item.city);
+      const itemKeywords = getItemSearchKeywords(item);
       index.insert(
-        `${item.title} ${item.category} ${item.city} ${item.material} ${item.era} ${item.sellerShopName || ""}`,
+        `${item.title} ${item.category} ${item.city} ${stateName} ${item.material} ${item.era} ${item.sellerShopName || ""} ${itemKeywords}`,
         item.id
       );
     }
@@ -73,6 +147,7 @@ export function MarketplaceView({
       listings.map((item) => ({
         item,
         distanceKm: calculateDistanceKm(activeCity, item.city),
+        views: getListingViews(item),
       })),
     [listings, activeCity]
   );
@@ -88,7 +163,40 @@ export function MarketplaceView({
   );
 
   const filteredListings = useMemo(() => {
-    const matchedIds = trie.searchPrefix(searchQuery);
+    const tokens = searchQuery
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean);
+
+    let matchedIds: Set<string> | null = null;
+    if (tokens.length > 0) {
+      for (const token of tokens) {
+        let tokenHits = trie.searchPrefix(token);
+        if (
+          (!tokenHits || tokenHits.size === 0) &&
+          token.endsWith("s") &&
+          token.length > 3
+        ) {
+          tokenHits = trie.searchPrefix(token.slice(0, -1));
+        }
+
+        if (!tokenHits || tokenHits.size === 0) {
+          matchedIds = new Set<string>();
+          break;
+        }
+
+        if (matchedIds === null) {
+          matchedIds = new Set(tokenHits);
+        } else {
+          const nextSet = new Set<string>();
+          for (const id of matchedIds) {
+            if (tokenHits.has(id)) nextSet.add(id);
+          }
+          matchedIds = nextSet;
+        }
+      }
+    }
 
     return enrichedListings
       .filter(({ item }) => {
@@ -100,8 +208,14 @@ export function MarketplaceView({
         }
         return true;
       })
-      .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [enrichedListings, selectedCategory, searchQuery, trie]);
+      .sort((a, b) => {
+        if (sortMode === "most_viewed") {
+          if (b.views !== a.views) return b.views - a.views;
+          return a.distanceKm - b.distanceKm;
+        }
+        return a.distanceKm - b.distanceKm;
+      });
+  }, [enrichedListings, selectedCategory, searchQuery, sortMode, trie]);
 
   const scrollSlides = (direction: "left" | "right") => {
     if (!slideRef.current) return;
@@ -124,12 +238,12 @@ export function MarketplaceView({
     <div className="bg-white">
       <section className="mx-auto max-w-3xl px-6 pb-12 pt-14 text-center">
         <p className="text-[10px] tracking-[0.32em] uppercase text-[#9C7A42]">
-          THE DUAL-AGENT HERITAGE VAULT
+          AI-MODERATED INDIAN ART &amp; HERITAGE NETWORK
         </p>
         <h1 className="mt-4 font-serif text-3xl font-light italic leading-relaxed text-[#14110F] sm:text-4xl">
-          &ldquo;Every Indian heirloom carries a century of craft—and a market
-          full of illusions. We separate devotion from deception before a single
-          rupee moves.&rdquo;
+          &ldquo;Discover authentic Indian craft, verify provenance with dual
+          independent AI agents, and connect directly with collectors across
+          every state.&rdquo;
         </h1>
         <div className="mt-6 flex items-center justify-center gap-4">
           <span className="h-px w-12 bg-[#9C7A42]/40" />
@@ -146,8 +260,8 @@ export function MarketplaceView({
             CURATED THIS SEASON
           </h2>
           <p className="mt-1.5 font-serif text-sm italic text-[#7A7269]">
-            Select a craft house to inspect provenance, physical assay gates,
-            and independent buyer audits.
+            Select a craft house to explore listings, AI craft insights, and
+            seller connections.
           </p>
         </div>
 
@@ -194,9 +308,9 @@ export function MarketplaceView({
               <span className="italic text-[#6B141E]">{activeCity}</span>
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#7A7269]">
-              Ranked in real time via Haversine distance and a custom Min-Heap
-              so you can inspect pieces locally at certified assay centres
-              before locking escrow.
+              Ranked in real time via Haversine distance across all Indian
+              states and capitals so you can inspect pieces locally at certified
+              assay centres before dealing independently.
             </p>
             <div className="mt-7 flex items-center gap-4">
               <button
@@ -252,8 +366,16 @@ export function MarketplaceView({
                     {item.title}
                   </h3>
                   <div className="mt-1.5 flex items-center justify-between">
-                    <span className="text-xs tracking-[0.12em] text-[#14110F]">
-                      {formatINR(item.askingPriceINR)}
+                    <span
+                      className={`text-xs tracking-[0.12em] ${
+                        item.isSample
+                          ? "font-medium uppercase text-[#6B141E]"
+                          : "text-[#14110F]"
+                      }`}
+                    >
+                      {item.isSample
+                        ? "SAMPLE PRODUCT"
+                        : formatINR(item.askingPriceINR)}
                     </span>
                     <span className="border-b border-[#14110F] pb-0.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F]">
                       DISCOVER
@@ -267,44 +389,77 @@ export function MarketplaceView({
       </section>
 
       <section
+        id="private-vault"
         ref={galleryRef}
-        className="mx-auto max-w-[1440px] px-6 py-20 lg:px-12"
+        className="mx-auto max-w-[1440px] scroll-mt-24 px-6 py-20 lg:px-12"
       >
-        <div className="flex flex-col items-center justify-between gap-6 border-b border-[#EFE9DF] pb-8 md:flex-row">
+        <div className="flex flex-col items-center justify-between gap-6 border-b border-[#EFE9DF] pb-8 lg:flex-row">
           <div>
             <p className="font-script text-4xl leading-none text-[#6B141E]">
               Private Vault
             </p>
             <p className="mt-1 text-[11px] tracking-[0.24em] uppercase text-[#7A7269]">
-              HOVER ANY LOT TO FLIP ITS CURATOR NOTE · SORTED FROM {activeCity}
+              HOVER ANY LOT TO FLIP ITS CURATOR NOTE ·{" "}
+              {sortMode === "most_viewed"
+                ? "RANKED BY MOST VIEWED ACROSS PLATFORM"
+                : `SORTED NEAREST TO ${activeCity}`}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            {ALL_CATEGORIES.map((category) => {
-              const active = selectedCategory === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => setSelectedCategory(category)}
-                  className={`cursor-pointer pb-1 text-[10px] tracking-[0.2em] uppercase transition-colors ${
-                    active
-                      ? "border-b border-[#6B141E] font-medium text-[#6B141E]"
-                      : "text-[#7A7269] hover:text-[#14110F]"
-                  }`}
-                >
-                  {category}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="inline-flex border border-[#D8CFC2] bg-[#FAF7F2] p-0.5">
+              <button
+                type="button"
+                onClick={() => setSortMode("most_viewed")}
+                className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[9px] tracking-[0.2em] uppercase transition-colors ${
+                  sortMode === "most_viewed"
+                    ? "bg-[#6B141E] text-white"
+                    : "text-[#7A7269] hover:text-[#14110F]"
+                }`}
+              >
+                <TrendingUp className="h-3 w-3" strokeWidth={1.5} />
+                <span>MOST VIEWED</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("nearest")}
+                className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[9px] tracking-[0.2em] uppercase transition-colors ${
+                  sortMode === "nearest"
+                    ? "bg-[#14110F] text-white"
+                    : "text-[#7A7269] hover:text-[#14110F]"
+                }`}
+              >
+                <MapPin className="h-3 w-3" strokeWidth={1.5} />
+                <span>NEAREST</span>
+              </button>
+            </div>
           </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+          {ALL_CATEGORIES.map((category) => {
+            const active = selectedCategory === category;
+            return (
+              <button
+                key={category}
+                type="button"
+                onClick={() => setSelectedCategory(category)}
+                className={`cursor-pointer pb-1 text-[10px] tracking-[0.2em] uppercase transition-colors ${
+                  active
+                    ? "border-b border-[#6B141E] font-medium text-[#6B141E]"
+                    : "text-[#7A7269] hover:text-[#14110F]"
+                }`}
+              >
+                {category}
+              </button>
+            );
+          })}
         </div>
 
         {searchQuery && (
           <div className="mt-6 flex items-center justify-between bg-[#FAF7F2] px-5 py-3 text-xs">
             <span className="tracking-wide text-[#14110F]">
-              Trie prefix match for{" "}
+              Trie search for{" "}
               <strong className="font-medium text-[#6B141E]">
                 &ldquo;{searchQuery}&rdquo;
               </strong>{" "}
@@ -323,7 +478,7 @@ export function MarketplaceView({
         {filteredListings.length === 0 ? (
           <div className="py-20 text-center">
             <p className="font-serif text-2xl italic text-[#14110F]">
-              No heirlooms match this filter in the current vault.
+              No pieces match this search in the live gallery right now.
             </p>
             <button
               type="button"
@@ -338,7 +493,7 @@ export function MarketplaceView({
           </div>
         ) : (
           <div className="mt-12 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredListings.map(({ item, distanceKm }) => {
+            {filteredListings.map(({ item, distanceKm, views }) => {
               const isSaved = savedListingIds.includes(item.id);
 
               return (
@@ -358,16 +513,26 @@ export function MarketplaceView({
                           aspectClass="h-full w-full"
                           priorityZoom={false}
                         />
-                        {item.possibleAntiquityOver100Years && (
-                          <span className="absolute left-3 top-3 bg-[#6B141E] px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-white">
-                            ASI 100+ YR
+                        {item.isSample ? (
+                          <span className="absolute left-3 top-3 bg-[#14110F]/85 px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-[#DFC496]">
+                            SAMPLE PRODUCT
                           </span>
+                        ) : (
+                          item.possibleAntiquityOver100Years && (
+                            <span className="absolute left-3 top-3 bg-[#6B141E] px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-white">
+                              ASI 100+ YR
+                            </span>
+                          )
                         )}
                         {item.hasCertificate && (
                           <span className="absolute right-3 top-3 border border-[#9C7A42]/60 bg-white/90 px-2 py-0.5 text-[9px] tracking-[0.18em] uppercase text-[#14110F]">
                             CERTIFIED
                           </span>
                         )}
+                        <span className="absolute bottom-3 left-3 flex items-center gap-1 bg-[#14110F]/70 px-2 py-1 text-[8px] tracking-[0.18em] uppercase text-white/95">
+                          <Eye className="h-2.5 w-2.5" strokeWidth={1.5} />
+                          <span>{views} VIEWS</span>
+                        </span>
                         <span className="absolute bottom-3 right-3 bg-[#14110F]/65 px-2.5 py-1 text-[8px] tracking-[0.22em] uppercase text-white/90">
                           HOVER FOR NOTE
                         </span>
@@ -392,7 +557,12 @@ export function MarketplaceView({
                             </strong>{" "}
                             {item.material}
                           </p>
-                          {item.sellerShopName && (
+                          {item.isSample && (
+                            <p className="mt-2 text-[9px] font-medium tracking-[0.18em] uppercase text-[#6B141E]">
+                              GALLERY SHOWCASE · NOT FOR SALE
+                            </p>
+                          )}
+                          {item.sellerShopName && !item.isSample && (
                             <p className="mt-2 text-[10px] tracking-[0.16em] uppercase text-[#6B141E]">
                               HOUSE: {item.sellerShopName}
                             </p>
@@ -434,8 +604,16 @@ export function MarketplaceView({
                   <h3 className="mt-1.5 font-serif text-xl font-normal leading-snug text-[#14110F] transition-colors hover:text-[#6B141E]">
                     {item.title}
                   </h3>
-                  <p className="mt-1 text-xs tracking-[0.12em] text-[#14110F]">
-                    {formatINR(item.askingPriceINR)}
+                  <p
+                    className={`mt-1 text-xs tracking-[0.14em] ${
+                      item.isSample
+                        ? "font-medium uppercase text-[#6B141E]"
+                        : "text-[#14110F]"
+                    }`}
+                  >
+                    {item.isSample
+                      ? "SAMPLE PRODUCT"
+                      : formatINR(item.askingPriceINR)}
                   </p>
                   <p className="mt-1 text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
                     {getProximityLabel(distanceKm)}
@@ -451,15 +629,15 @@ export function MarketplaceView({
         <div className="mx-auto max-w-[1440px] px-6 lg:px-12">
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-[10px] tracking-[0.3em] uppercase text-[#9C7A42]">
-              THE VIRASAT PROTOCOL
+              THE VIRASAT CHARTER
             </p>
             <h2 className="mt-2 font-script text-5xl leading-none text-[#6B141E]">
-              House Guarantee
+              Craft Intelligence
             </h2>
             <p className="mt-4 font-serif text-lg italic text-[#14110F]/85">
-              Every heirloom inside this vault is protected by strictly isolated
-              dual-agent intelligence, deterministic legal gates, and
-              advocate-witnessed ownership transfer.
+              VirasatVerdict connects collectors and artists with AI-moderated
+              craft checks—while all negotiations, inspections, and deals happen
+              freely outside the platform.
             </p>
           </div>
 
@@ -470,15 +648,15 @@ export function MarketplaceView({
                 strokeWidth={1.3}
               />
               <p className="mt-4 text-[10px] tracking-[0.24em] uppercase text-[#9C7A42]">
-                01 · ZERO SHARED MEMORY
+                01 · AI GATEKEEPER &amp; AUDIT
               </p>
               <h3 className="mt-2 font-serif text-2xl text-[#14110F]">
                 Dual Isolated AI Agents
               </h3>
               <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
-                Our Seller Agent refines cataloging and market range, while an
-                independent, skeptical Buyer Auditor runs separately with an
-                O(1) LRU cache to expose overpricing and visual red flags.
+                Our Seller Agent blocks mismatched or non-art uploads before
+                publishing, while an independent Buyer Auditor with an O(1) LRU
+                cache highlights questions to ask before meeting.
               </p>
             </div>
 
@@ -491,12 +669,12 @@ export function MarketplaceView({
                 02 · BIS, IGI &amp; ASI 1972
               </p>
               <h3 className="mt-2 font-serif text-2xl text-[#14110F]">
-                Physical Lab &amp; KYC Gates
+                Physical Lab Guidance
               </h3>
               <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
-                Sellers must pass identity KYC before listing. Precious metals,
-                gemstones, and 100+ year antiquities cannot bypass physical
-                assaying or Antiquities Act compliance.
+                Every precious metal, gemstone, or 100+ year heritage listing
+                flags recommended independent BIS HUID, IGI/GIA, or ASI 1972
+                verification steps before you pay anyone offline.
               </p>
             </div>
 
@@ -506,15 +684,15 @@ export function MarketplaceView({
                 strokeWidth={1.3}
               />
               <p className="mt-4 text-[10px] tracking-[0.24em] uppercase text-[#9C7A42]">
-                03 · DEALGRAPH ENFORCEMENT
+                03 · DIRECT CONNECTIVITY
               </p>
               <h3 className="mt-2 font-serif text-2xl text-[#14110F]">
-                Transparent 70 / 30 Escrow
+                Zero Middleman Fees
               </h3>
               <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
-                A Directed State Graph blocks illegal jumps straight to payment.
-                Platform, lab coordination, and enrolled advocate sale deed fees
-                split transparently: 70% Buyer, 30% Seller.
+                Message sellers directly, review optional certificates and
+                social links, and handle your own meetup or exhibition
+                independently outside VirasatVerdict.
               </p>
             </div>
           </div>
@@ -525,7 +703,7 @@ export function MarketplaceView({
               onClick={onOpenSellerAtelier}
               className="cursor-pointer border border-[#14110F] bg-[#14110F] px-8 py-3.5 text-[10px] tracking-[0.24em] uppercase text-white transition-colors hover:border-[#6B141E] hover:bg-[#6B141E]"
             >
-              CONSIGN AN HEIRLOOM IN SELLER ATELIER
+              LIST AN ARTWORK OR HEIRLOOM
             </button>
           </div>
         </div>

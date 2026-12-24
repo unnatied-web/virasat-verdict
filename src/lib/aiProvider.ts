@@ -1,4 +1,4 @@
-import { GoogleGenAI, Schema } from "@google/genai";
+import { GoogleGenAI, Schema, ThinkingLevel } from "@google/genai";
 
 export interface VisionJsonRequest {
   systemInstruction: string;
@@ -14,10 +14,24 @@ export interface VisionJsonResult<T> {
   providerUsed: string;
 }
 
+const MODEL_TIMEOUT_MS = 25000;
+
 function cleanJsonString(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   return fenced ? fenced[1].trim() : trimmed;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${ms / 1000}s.`)),
+      ms
+    );
+  });
+
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function callOllama<T>(
@@ -39,20 +53,24 @@ async function callOllama<T>(
     userMessage.images = [req.imageBase64];
   }
 
-  const res = await fetch(`${baseUrl}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      stream: false,
-      format: "json",
-      options: { temperature: req.temperature ?? 0.2 },
-      messages: [
-        { role: "system", content: req.systemInstruction },
-        userMessage,
-      ],
+  const res = await withTimeout(
+    fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        format: "json",
+        options: { temperature: req.temperature ?? 0.2 },
+        messages: [
+          { role: "system", content: req.systemInstruction },
+          userMessage,
+        ],
+      }),
     }),
-  });
+    MODEL_TIMEOUT_MS,
+    `ollama:${model}`
+  );
 
   if (!res.ok) {
     throw new Error(`Ollama request failed with status ${res.status}.`);
@@ -79,10 +97,17 @@ async function callGemini<T>(
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const primaryModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const candidateModels = [primaryModel, "gemini-2.0-flash"].filter(
-    (m, idx, arr) => arr.indexOf(m) === idx
-  );
+  const envModel = process.env.GEMINI_MODEL?.trim();
+  const primaryModel =
+    envModel && envModel !== "gemini-2.0-flash" && envModel !== "gemini-2.5-flash"
+      ? envModel
+      : "gemini-3.8-flash";
+
+  const candidateModels = [
+    primaryModel,
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+  ].filter((m, idx, arr) => arr.indexOf(m) === idx);
 
   const parts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
@@ -102,21 +127,35 @@ async function callGemini<T>(
 
   for (const model of candidateModels) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: [{ role: "user", parts }],
-        config: {
-          systemInstruction: req.systemInstruction,
-          responseMimeType: "application/json",
-          responseSchema: req.responseSchema,
-          temperature: req.temperature ?? 0.2,
-        },
-      });
+      const started = Date.now();
+      console.log(`[VirasatAI] Calling gemini:${model}...`);
+
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model,
+          contents: [{ role: "user", parts }],
+          config: {
+            systemInstruction: req.systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema: req.responseSchema,
+            temperature: req.temperature ?? 0.2,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+          },
+        }),
+        MODEL_TIMEOUT_MS,
+        `gemini:${model}`
+      );
 
       const rawText = response.text;
       if (!rawText) {
         throw new Error(`Empty JSON response from ${model}.`);
       }
+
+      console.log(
+        `[VirasatAI] Success gemini:${model} in ${Date.now() - started}ms`
+      );
 
       return {
         data: JSON.parse(cleanJsonString(rawText)) as T,
@@ -124,6 +163,10 @@ async function callGemini<T>(
       };
     } catch (err) {
       lastError = err;
+      console.error(
+        `[VirasatAI] Failed gemini:${model}:`,
+        err instanceof Error ? err.message : err
+      );
     }
   }
 

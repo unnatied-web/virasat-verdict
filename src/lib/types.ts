@@ -20,7 +20,7 @@ export type BuyerVerdict =
   | "OVERPRICED"
   | "HIGH_RISK_VERIFY_FIRST";
 
-export type KycIdType = "PAN" | "AADHAAR" | "PASSPORT";
+export type KycIdType = "EMAIL_VERIFIED" | "PAN" | "AADHAAR" | "PASSPORT";
 
 export interface CityCoords {
   name: string;
@@ -113,6 +113,9 @@ export interface SellerAppraisal {
   ragCitations: string[];
   guardrailFlags: string[];
   providerUsed?: string;
+  isGenuineArtifact?: boolean;
+  matchesDescription?: boolean;
+  mismatchReason?: string;
 }
 
 export interface PolishedDescriptionResult {
@@ -167,6 +170,7 @@ export interface ArtifactListing {
   curatorRequested?: boolean;
   dealState: DealState;
   insights?: ArtifactInsights;
+  isSample?: boolean;
   createdAt: string;
 }
 

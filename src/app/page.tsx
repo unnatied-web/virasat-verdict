@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AiConciergeDrawer } from "@/components/AiConciergeDrawer";
 import { AuthModal } from "@/components/AuthModal";
 import { CoutureNavbar } from "@/components/CoutureNavbar";
 import { ListingDetailModal } from "@/components/ListingDetailModal";
 import { MarketplaceView } from "@/components/MarketplaceView";
 import { MuseumArchiveView } from "@/components/MuseumArchiveView";
 import { SellerAtelierView } from "@/components/SellerAtelierView";
-import { SEED_LISTINGS } from "@/data/seedListings";
+import { TermsModal } from "@/components/TermsModal";
 import {
   appendDirectMessage,
   deleteUserAccount,
@@ -17,6 +18,22 @@ import {
   saveUserSellerProfile,
   toggleSavedListingForUser,
 } from "@/lib/accountStorage";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabaseClient";
+import {
+  advanceDealStateInSupabase,
+  deleteListingFromSupabase,
+  deleteSupabaseUserData,
+  fetchLiveListingsFromSupabase,
+  fetchMessagesFromSupabase,
+  getSampleShowcaseListings,
+  getSupabaseCurrentUser,
+  incrementMetricInSupabase,
+  insertListingToSupabase,
+  insertMessageToSupabase,
+  requestCuratorReviewInSupabase,
+  signOutSupabase,
+  updateSupabaseProfile,
+} from "@/lib/supabaseData";
 import {
   addListing,
   deleteListing,
@@ -37,7 +54,9 @@ import {
 } from "@/lib/types";
 
 export default function HomePage() {
-  const [listings, setListings] = useState<ArtifactListing[]>(SEED_LISTINGS);
+  const [listings, setListings] = useState<ArtifactListing[]>(() =>
+    getSampleShowcaseListings()
+  );
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [role, setRole] = useState<UserRole>("buyer");
   const [activeCity, setActiveCity] = useState<string>("Raipur");
@@ -52,21 +71,70 @@ export default function HomePage() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>(undefined);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [conciergeOpen, setConciergeOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<
     ((user: UserAccount) => void) | null
   >(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setListings(loadListings());
-      setMessages(loadMessages());
-      const user = getCurrentUser();
-      if (user) {
-        setCurrentUser(user);
-        setActiveCity(user.city);
+    let active = true;
+
+    async function hydrateVault() {
+      if (isSupabaseConfigured) {
+        const [liveListings, user] = await Promise.all([
+          fetchLiveListingsFromSupabase(),
+          getSupabaseCurrentUser(),
+        ]);
+        if (!active) return;
+
+        setListings(liveListings);
+        if (user) {
+          setCurrentUser(user);
+          setActiveCity(user.city);
+          const liveMessages = await fetchMessagesFromSupabase();
+          if (active) setMessages(liveMessages);
+        }
+      } else {
+        const localListings = loadListings().map((item) => ({
+          ...item,
+          isSample: item.id.startsWith("vv-00"),
+        }));
+        if (!active) return;
+        setListings(localListings);
+        setMessages(loadMessages());
+        const user = getCurrentUser();
+        if (user) {
+          setCurrentUser(user);
+          setActiveCity(user.city);
+        }
       }
-    }, 0);
-    return () => window.clearTimeout(timer);
+    }
+
+    void hydrateVault();
+
+    const supabase = isSupabaseConfigured ? getSupabaseClient() : null;
+    const authSub = supabase?.auth.onAuthStateChange((event) => {
+      if (!active) return;
+      if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        window.setTimeout(() => {
+          if (!active) return;
+          void (async () => {
+            const verifiedUser = await getSupabaseCurrentUser();
+            if (!active || !verifiedUser) return;
+            setCurrentUser(verifiedUser);
+            setActiveCity(verifiedUser.city);
+            const liveMessages = await fetchMessagesFromSupabase();
+            if (active) setMessages(liveMessages);
+          })();
+        }, 0);
+      }
+    });
+
+    return () => {
+      active = false;
+      authSub?.data.subscription.unsubscribe();
+    };
   }, []);
 
   const selectedListing =
@@ -85,11 +153,16 @@ export default function HomePage() {
     setAuthOpen(true);
   };
 
-  const handleAuthSuccess = (user: UserAccount) => {
+  const handleAuthSuccess = async (user: UserAccount) => {
     setCurrentUser(user);
     setActiveCity(user.city);
     setAuthOpen(false);
     setAuthReason(undefined);
+
+    if (isSupabaseConfigured) {
+      const liveMessages = await fetchMessagesFromSupabase();
+      setMessages(liveMessages);
+    }
 
     if (pendingAction) {
       const actionToRun = pendingAction;
@@ -101,7 +174,7 @@ export default function HomePage() {
   const handleRoleChange = (nextRole: UserRole) => {
     if (nextRole === "seller" && !currentUser) {
       requireAuth(
-        "Create your account first to complete Seller KYC and upload artifacts.",
+        "Sign in with a verified email to upload artwork, run AI checks, and manage enquiries.",
         () => setRole("seller")
       );
       return;
@@ -109,32 +182,68 @@ export default function HomePage() {
     setRole(nextRole);
   };
 
+  const handleSearchSubmit = () => {
+    if (role !== "buyer") {
+      setRole("buyer");
+    }
+    window.setTimeout(() => {
+      const target = document.getElementById("private-vault");
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  };
+
   const handleSelectListing = (
     item: ArtifactListing,
     tab: "dossier" | "messages" = "dossier"
   ) => {
     setListings((prev) => recordListingMetric(prev, item.id, "detailViews"));
+    if (isSupabaseConfigured && !item.isSample) {
+      void incrementMetricInSupabase(item.id, "detailViews");
+    }
     setModalInitialTab(tab);
     setSelectedListingId(item.id);
   };
 
   const handleFlipListing = (listingId: string) => {
+    const target = listings.find((l) => l.id === listingId);
     setListings((prev) => recordListingMetric(prev, listingId, "cardFlips"));
+    if (isSupabaseConfigured && target && !target.isSample) {
+      void incrementMetricInSupabase(listingId, "cardFlips");
+    }
   };
 
   const handleAuditCompleted = (listingId: string) => {
+    const target = listings.find((l) => l.id === listingId);
     setListings((prev) => recordListingMetric(prev, listingId, "auditsRun"));
+    if (isSupabaseConfigured && target && !target.isSample) {
+      void incrementMetricInSupabase(listingId, "auditsRun");
+    }
   };
 
   const handleToggleSave = (listingId: string) => {
     requireAuth(
-      "Sign in to bookmark heirlooms to your private collection.",
+      "Sign in to bookmark pieces to your private collection.",
       (user) => {
         const wasSaved = user.savedListingIds.includes(listingId);
-        const updatedUser = toggleSavedListingForUser(user, listingId);
+        const nextSavedIds = wasSaved
+          ? user.savedListingIds.filter((id) => id !== listingId)
+          : [listingId, ...user.savedListingIds];
+
+        const updatedUser: UserAccount = isSupabaseConfigured
+          ? { ...user, savedListingIds: nextSavedIds }
+          : toggleSavedListingForUser(user, listingId);
+
         setCurrentUser(updatedUser);
+        if (isSupabaseConfigured) {
+          void updateSupabaseProfile(updatedUser);
+        }
+
         if (!wasSaved) {
+          const target = listings.find((l) => l.id === listingId);
           setListings((prev) => recordListingMetric(prev, listingId, "saves"));
+          if (isSupabaseConfigured && target && !target.isSample) {
+            void incrementMetricInSupabase(listingId, "saves");
+          }
         }
       }
     );
@@ -142,11 +251,28 @@ export default function HomePage() {
 
   const handleUpdateSellerProfile = (profile: SellerProfile) => {
     if (!currentUser) return;
-    const updatedUser = saveUserSellerProfile(currentUser, profile);
+    const updatedUser: UserAccount = isSupabaseConfigured
+      ? { ...currentUser, sellerProfile: profile }
+      : saveUserSellerProfile(currentUser, profile);
     setCurrentUser(updatedUser);
+    if (isSupabaseConfigured) {
+      void updateSupabaseProfile(updatedUser);
+    }
   };
 
-  const handlePublishListing = (newListing: ArtifactListing) => {
+  const handlePublishListing = async (newListing: ArtifactListing) => {
+    if (isSupabaseConfigured && currentUser) {
+      const savedListing = await insertListingToSupabase(
+        newListing,
+        currentUser.id
+      );
+      setListings((prev) => [savedListing, ...prev]);
+      setModalInitialTab("dossier");
+      setRole("buyer");
+      setSelectedListingId(savedListing.id);
+      return;
+    }
+
     setListings((prev) => addListing(prev, newListing));
     setModalInitialTab("dossier");
     setRole("buyer");
@@ -154,7 +280,12 @@ export default function HomePage() {
   };
 
   const handleDeleteListing = (listingId: string) => {
-    setListings((prev) => deleteListing(prev, listingId));
+    if (isSupabaseConfigured) {
+      void deleteListingFromSupabase(listingId);
+      setListings((prev) => prev.filter((item) => item.id !== listingId));
+    } else {
+      setListings((prev) => deleteListing(prev, listingId));
+    }
     if (selectedListingId === listingId) {
       setSelectedListingId(null);
     }
@@ -165,23 +296,45 @@ export default function HomePage() {
     text: string,
     onSent: () => void
   ) => {
+    if (listing.isSample) {
+      onSent();
+      return;
+    }
+
     requireAuth(
-      "Sign in with your phone, email, and address to message the seller directly.",
-      (user) => {
+      "Sign in with your email to message the seller directly.",
+      async (user) => {
         const senderRole = listing.sellerId === user.id ? "seller" : "buyer";
-        setMessages((prev) =>
-          appendDirectMessage(prev, {
-            listingId: listing.id,
-            listingTitle: listing.title,
-            senderId: user.id,
-            senderName: user.fullName,
-            senderRole,
-            senderCity: user.city,
-            senderEmail: user.email,
-            senderPhone: user.phone,
-            text,
-          })
-        );
+        const msgInput = {
+          listingId: listing.id,
+          listingTitle: listing.title,
+          senderId: user.id,
+          senderName: user.fullName,
+          senderRole: senderRole as "buyer" | "seller",
+          senderCity: user.city,
+          senderEmail: user.email,
+          senderPhone: user.phone || undefined,
+          text,
+        };
+
+        if (isSupabaseConfigured) {
+          try {
+            const saved = await insertMessageToSupabase(msgInput);
+            setMessages((prev) => [...prev, saved]);
+            if (senderRole === "buyer") {
+              setListings((prev) =>
+                recordListingMetric(prev, listing.id, "enquiries")
+              );
+              void incrementMetricInSupabase(listing.id, "enquiries");
+            }
+            onSent();
+          } catch (err) {
+            console.error("[VirasatSupabase] Send message error:", err);
+          }
+          return;
+        }
+
+        setMessages((prev) => appendDirectMessage(prev, msgInput));
         if (senderRole === "buyer") {
           setListings((prev) =>
             recordListingMetric(prev, listing.id, "enquiries")
@@ -193,9 +346,25 @@ export default function HomePage() {
   };
 
   const handleAdvanceDealState = (listingId: string, nextState: DealState) => {
+    const target = listings.find((l) => l.id === listingId);
+    if (target?.isSample) return;
+
     requireAuth(
-      "Sign in with your phone, email, and address to initiate escrow and legal handoff.",
-      () => {
+      "Sign in to track your offline verification checklist.",
+      async () => {
+        if (isSupabaseConfigured) {
+          try {
+            await advanceDealStateInSupabase(listingId, nextState);
+            setListings((prev) =>
+              prev.map((item) =>
+                item.id === listingId ? { ...item, dealState: nextState } : item
+              )
+            );
+          } catch (err) {
+            console.error("[VirasatSupabase] Deal state update error:", err);
+          }
+          return;
+        }
         setListings((prev) =>
           updateListingDealState(prev, listingId, nextState)
         );
@@ -204,34 +373,75 @@ export default function HomePage() {
   };
 
   const handleRequestCuratorReview = (listingId: string) => {
+    const target = listings.find((l) => l.id === listingId);
+    if (target?.isSample) return;
+
     requireAuth(
-      "Sign in to submit an official institutional curator review request.",
-      () => {
+      "Sign in to submit an exhibition or curator enquiry.",
+      async () => {
+        if (isSupabaseConfigured) {
+          await requestCuratorReviewInSupabase(listingId);
+          setListings((prev) =>
+            prev.map((item) =>
+              item.id === listingId
+                ? { ...item, curatorRequested: true }
+                : item
+            )
+          );
+          return;
+        }
         setListings((prev) => markCuratorRequested(prev, listingId));
       }
     );
   };
 
-  const handleSignOut = () => {
-    logoutCurrentUser();
+  const handleSignOut = async () => {
+    if (isSupabaseConfigured) {
+      await signOutSupabase();
+      setMessages([]);
+    } else {
+      logoutCurrentUser();
+    }
     setCurrentUser(null);
     if (role === "seller") setRole("buyer");
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = async () => {
     if (!currentUser) return;
     const deletedId = currentUser.id;
-    deleteUserAccount(deletedId);
-    setListings((prev) => deleteListingsBySeller(prev, deletedId));
+    if (isSupabaseConfigured) {
+      await deleteSupabaseUserData(deletedId);
+      setListings((prev) =>
+        prev.filter((item) => item.sellerId !== deletedId)
+      );
+      setMessages([]);
+    } else {
+      deleteUserAccount(deletedId);
+      setListings((prev) => deleteListingsBySeller(prev, deletedId));
+    }
     setCurrentUser(null);
     setSelectedListingId(null);
     setRole("buyer");
   };
 
-  const handleResetVault = () => {
+  const handleRefreshVault = async () => {
     setSelectedListingId(null);
     setSearchQuery("");
-    setListings(resetVault());
+    if (isSupabaseConfigured) {
+      const freshListings = await fetchLiveListingsFromSupabase();
+      setListings(freshListings);
+      if (currentUser) {
+        const freshMessages = await fetchMessagesFromSupabase();
+        setMessages(freshMessages);
+      }
+      return;
+    }
+    setListings(
+      resetVault().map((item) => ({
+        ...item,
+        isSample: item.id.startsWith("vv-00"),
+      }))
+    );
   };
 
   return (
@@ -243,6 +453,7 @@ export default function HomePage() {
         onCityChange={setActiveCity}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onSearchSubmit={handleSearchSubmit}
         totalVaultCount={listings.length}
         currentUser={currentUser}
         onOpenAuth={() => {
@@ -250,6 +461,7 @@ export default function HomePage() {
           setPendingAction(null);
           setAuthOpen(true);
         }}
+        onOpenConcierge={() => setConciergeOpen(true)}
         onSignOut={handleSignOut}
         onDeleteAccount={handleDeleteAccount}
       />
@@ -309,6 +521,7 @@ export default function HomePage() {
           onAdvanceDealState={handleAdvanceDealState}
           onSendMessage={handleSendMessage}
           onAuditCompleted={handleAuditCompleted}
+          onOpenTerms={() => setTermsOpen(true)}
         />
       )}
 
@@ -321,24 +534,44 @@ export default function HomePage() {
             setPendingAction(null);
           }}
           onSuccess={handleAuthSuccess}
+          onOpenTerms={() => setTermsOpen(true)}
         />
       )}
+
+      <AiConciergeDrawer
+        isOpen={conciergeOpen}
+        onClose={() => setConciergeOpen(false)}
+        listings={listings}
+        onSelectListing={(item) => handleSelectListing(item, "dossier")}
+        onOpenTerms={() => setTermsOpen(true)}
+      />
+
+      <TermsModal isOpen={termsOpen} onClose={() => setTermsOpen(false)} />
 
       <footer className="border-t border-[#EFE9DF] bg-white py-12 text-center">
         <p className="text-xs tracking-[0.3em] uppercase text-[#14110F]">
           VIRASAT VERDICT
         </p>
         <p className="mt-2 font-serif text-sm italic text-[#7A7269]">
-          Dual-Agent AI Appraisal · Deterministic BIS / ASI Guardrails ·
-          Escrow-First Indian Heritage Handoff
+          AI-Moderated Craft Discovery · Direct Collector Connectivity ·
+          Independent Off-Platform Dealing
         </p>
-        <button
-          type="button"
-          onClick={handleResetVault}
-          className="mt-4 cursor-pointer border-b border-[#9C7A42] pb-0.5 text-[10px] tracking-[0.22em] uppercase text-[#9C7A42] hover:text-[#6B141E]"
-        >
-          RESET DEMO VAULT
-        </button>
+        <div className="mt-4 flex items-center justify-center gap-6">
+          <button
+            type="button"
+            onClick={() => setTermsOpen(true)}
+            className="cursor-pointer border-b border-[#6B141E] pb-0.5 text-[10px] tracking-[0.22em] uppercase text-[#6B141E] hover:text-[#14110F]"
+          >
+            TERMS &amp; DISCLAIMER
+          </button>
+          <button
+            type="button"
+            onClick={handleRefreshVault}
+            className="cursor-pointer border-b border-[#9C7A42] pb-0.5 text-[10px] tracking-[0.22em] uppercase text-[#9C7A42] hover:text-[#6B141E]"
+          >
+            {isSupabaseConfigured ? "REFRESH LIVE VAULT" : "RESET DEMO VAULT"}
+          </button>
+        </div>
       </footer>
     </div>
   );
