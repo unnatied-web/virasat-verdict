@@ -9,13 +9,17 @@ import { MuseumArchiveView } from "@/components/MuseumArchiveView";
 import { SellerAtelierView } from "@/components/SellerAtelierView";
 import { SEED_LISTINGS } from "@/data/seedListings";
 import {
+  appendDirectMessage,
   deleteUserAccount,
   getCurrentUser,
+  loadMessages,
   logoutCurrentUser,
+  saveUserSellerProfile,
   toggleSavedListingForUser,
 } from "@/lib/accountStorage";
 import {
   addListing,
+  deleteListing,
   deleteListingsBySeller,
   loadListings,
   markCuratorRequested,
@@ -23,16 +27,27 @@ import {
   resetVault,
   updateListingDealState,
 } from "@/lib/storage";
-import { ArtifactListing, DealState, UserAccount, UserRole } from "@/lib/types";
+import {
+  ArtifactListing,
+  DealState,
+  DirectMessage,
+  SellerProfile,
+  UserAccount,
+  UserRole,
+} from "@/lib/types";
 
 export default function HomePage() {
   const [listings, setListings] = useState<ArtifactListing[]>(SEED_LISTINGS);
+  const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [role, setRole] = useState<UserRole>("buyer");
   const [activeCity, setActiveCity] = useState<string>("Raipur");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedListingId, setSelectedListingId] = useState<string | null>(
     null
   );
+  const [modalInitialTab, setModalInitialTab] = useState<
+    "dossier" | "messages"
+  >("dossier");
 
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -44,6 +59,7 @@ export default function HomePage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setListings(loadListings());
+      setMessages(loadMessages());
       const user = getCurrentUser();
       if (user) {
         setCurrentUser(user);
@@ -93,8 +109,12 @@ export default function HomePage() {
     setRole(nextRole);
   };
 
-  const handleSelectListing = (item: ArtifactListing) => {
+  const handleSelectListing = (
+    item: ArtifactListing,
+    tab: "dossier" | "messages" = "dossier"
+  ) => {
     setListings((prev) => recordListingMetric(prev, item.id, "detailViews"));
+    setModalInitialTab(tab);
     setSelectedListingId(item.id);
   };
 
@@ -102,21 +122,74 @@ export default function HomePage() {
     setListings((prev) => recordListingMetric(prev, listingId, "cardFlips"));
   };
 
+  const handleAuditCompleted = (listingId: string) => {
+    setListings((prev) => recordListingMetric(prev, listingId, "auditsRun"));
+  };
+
   const handleToggleSave = (listingId: string) => {
-    requireAuth("Sign in to bookmark heirlooms to your private collection.", (user) => {
-      const wasSaved = user.savedListingIds.includes(listingId);
-      const updatedUser = toggleSavedListingForUser(user, listingId);
-      setCurrentUser(updatedUser);
-      if (!wasSaved) {
-        setListings((prev) => recordListingMetric(prev, listingId, "saves"));
+    requireAuth(
+      "Sign in to bookmark heirlooms to your private collection.",
+      (user) => {
+        const wasSaved = user.savedListingIds.includes(listingId);
+        const updatedUser = toggleSavedListingForUser(user, listingId);
+        setCurrentUser(updatedUser);
+        if (!wasSaved) {
+          setListings((prev) => recordListingMetric(prev, listingId, "saves"));
+        }
       }
-    });
+    );
+  };
+
+  const handleUpdateSellerProfile = (profile: SellerProfile) => {
+    if (!currentUser) return;
+    const updatedUser = saveUserSellerProfile(currentUser, profile);
+    setCurrentUser(updatedUser);
   };
 
   const handlePublishListing = (newListing: ArtifactListing) => {
     setListings((prev) => addListing(prev, newListing));
+    setModalInitialTab("dossier");
     setRole("buyer");
     setSelectedListingId(newListing.id);
+  };
+
+  const handleDeleteListing = (listingId: string) => {
+    setListings((prev) => deleteListing(prev, listingId));
+    if (selectedListingId === listingId) {
+      setSelectedListingId(null);
+    }
+  };
+
+  const handleSendMessage = (
+    listing: ArtifactListing,
+    text: string,
+    onSent: () => void
+  ) => {
+    requireAuth(
+      "Sign in with your phone, email, and address to message the seller directly.",
+      (user) => {
+        const senderRole = listing.sellerId === user.id ? "seller" : "buyer";
+        setMessages((prev) =>
+          appendDirectMessage(prev, {
+            listingId: listing.id,
+            listingTitle: listing.title,
+            senderId: user.id,
+            senderName: user.fullName,
+            senderRole,
+            senderCity: user.city,
+            senderEmail: user.email,
+            senderPhone: user.phone,
+            text,
+          })
+        );
+        if (senderRole === "buyer") {
+          setListings((prev) =>
+            recordListingMetric(prev, listing.id, "enquiries")
+          );
+        }
+        onSent();
+      }
+    );
   };
 
   const handleAdvanceDealState = (listingId: string, nextState: DealState) => {
@@ -189,24 +262,32 @@ export default function HomePage() {
             searchQuery={searchQuery}
             savedListingIds={currentUser?.savedListingIds ?? []}
             onClearSearch={() => setSearchQuery("")}
-            onSelectListing={handleSelectListing}
+            onSelectListing={(item) => handleSelectListing(item, "dossier")}
             onFlipListing={handleFlipListing}
             onToggleSave={handleToggleSave}
             onOpenSellerAtelier={() => handleRoleChange("seller")}
           />
         )}
 
-        {role === "seller" && (
+        {role === "seller" && currentUser && (
           <SellerAtelierView
+            currentUser={currentUser}
             activeCity={activeCity}
+            myListings={listings.filter(
+              (item) => item.sellerId === currentUser.id
+            )}
+            allMessages={messages}
+            onUpdateSellerProfile={handleUpdateSellerProfile}
             onPublishListing={handlePublishListing}
+            onDeleteListing={handleDeleteListing}
+            onOpenListing={handleSelectListing}
           />
         )}
 
         {role === "museum" && (
           <MuseumArchiveView
             listings={listings}
-            onSelectListing={handleSelectListing}
+            onSelectListing={(item) => handleSelectListing(item, "dossier")}
             onRequestCuratorReview={handleRequestCuratorReview}
           />
         )}
@@ -214,11 +295,20 @@ export default function HomePage() {
 
       {selectedListing && (
         <ListingDetailModal
-          key={selectedListing.id}
+          key={`${selectedListing.id}-${modalInitialTab}`}
           listing={selectedListing}
           activeCity={activeCity}
+          currentUser={currentUser}
+          messages={messages.filter((m) => m.listingId === selectedListing.id)}
+          isSaved={
+            currentUser?.savedListingIds.includes(selectedListing.id) ?? false
+          }
+          initialTab={modalInitialTab}
           onClose={() => setSelectedListingId(null)}
+          onToggleSave={handleToggleSave}
           onAdvanceDealState={handleAdvanceDealState}
+          onSendMessage={handleSendMessage}
+          onAuditCompleted={handleAuditCompleted}
         />
       )}
 
