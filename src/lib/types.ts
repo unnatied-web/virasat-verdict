@@ -185,6 +185,7 @@ export interface ArtifactListing {
   dealState: DealState;
   insights?: ArtifactInsights;
   isSample?: boolean;
+  appraisalToken?: string;
   createdAt: string;
 }
 
