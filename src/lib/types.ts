@@ -20,6 +20,8 @@ export type BuyerVerdict =
   | "OVERPRICED"
   | "HIGH_RISK_VERIFY_FIRST";
 
+export type KycIdType = "PAN" | "AADHAAR" | "PASSPORT";
+
 export interface CityCoords {
   name: string;
   state: string;
@@ -43,6 +45,60 @@ export interface RiskEvaluation {
   guardrailFlags: string[];
 }
 
+export interface SellerSocialLinks {
+  instagram?: string;
+  youtube?: string;
+  facebook?: string;
+  website?: string;
+}
+
+export interface SellerProfile {
+  kycStatus: "UNVERIFIED" | "VERIFIED";
+  kycIdType: KycIdType;
+  kycIdMasked: string;
+  kycDocumentName?: string;
+  kycVerifiedAt?: string;
+  shopName?: string;
+  aboutUs?: string;
+  socials?: SellerSocialLinks;
+}
+
+export interface UserAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  createdAt: string;
+  savedListingIds: string[];
+  sellerProfile?: SellerProfile;
+}
+
+export interface ArtifactInsights {
+  impressions: number;
+  cardFlips: number;
+  detailViews: number;
+  saves: number;
+  auditsRun: number;
+  enquiries: number;
+  dailyReach: number[];
+}
+
+export interface DirectMessage {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  senderId: string;
+  senderName: string;
+  senderRole: "buyer" | "seller";
+  senderCity: string;
+  senderEmail?: string;
+  senderPhone?: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface SellerAppraisal {
   itemTitle: string;
   category: ArtifactCategory;
@@ -56,6 +112,13 @@ export interface SellerAppraisal {
   listingSummary: string;
   ragCitations: string[];
   guardrailFlags: string[];
+  providerUsed?: string;
+}
+
+export interface PolishedDescriptionResult {
+  polishedTitle: string;
+  polishedSummary: string;
+  polishedProvenance: string;
   providerUsed?: string;
 }
 
@@ -83,6 +146,14 @@ export interface ArtifactListing {
   confidenceScore: number;
   city: string;
   sellerName: string;
+  sellerId?: string;
+  sellerVerified?: boolean;
+  sellerShopName?: string;
+  sellerAboutUs?: string;
+  sellerSocials?: SellerSocialLinks;
+  contactPerson?: string;
+  contactPhone?: string;
+  proofDetails?: string;
   imageUrl: string;
   editorialImageUrl?: string;
   summary: string;
@@ -95,6 +166,7 @@ export interface ArtifactListing {
   museumOptIn: boolean;
   curatorRequested?: boolean;
   dealState: DealState;
+  insights?: ArtifactInsights;
   createdAt: string;
 }
 

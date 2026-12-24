@@ -1,9 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Search, X } from "lucide-react";
+import {
+  CheckCircle2,
+  LogOut,
+  MapPin,
+  Search,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
 import { CITY_NAMES } from "@/data/indianCities";
-import { UserRole } from "@/lib/types";
+import { UserAccount, UserRole } from "@/lib/types";
 
 interface CoutureNavbarProps {
   role: UserRole;
@@ -13,6 +21,10 @@ interface CoutureNavbarProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   totalVaultCount: number;
+  currentUser: UserAccount | null;
+  onOpenAuth: () => void;
+  onSignOut: () => void;
+  onDeleteAccount: () => void;
 }
 
 const ROLE_TABS: Array<{ id: UserRole; label: string }> = [
@@ -29,8 +41,25 @@ export function CoutureNavbar({
   searchQuery,
   onSearchChange,
   totalVaultCount,
+  currentUser,
+  onOpenAuth,
+  onSignOut,
+  onDeleteAccount,
 }: CoutureNavbarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const initials = currentUser
+    ? currentUser.fullName
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase())
+        .join("")
+    : "";
+
+  const firstName = currentUser?.fullName.split(" ")[0] ?? "";
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#E8E2D9] bg-white/95 backdrop-blur-sm">
@@ -121,9 +150,148 @@ export function CoutureNavbar({
               <span className="hidden xl:inline">SEARCH</span>
             </button>
 
-            <span className="border-l border-[#E8E2D9] pl-4 text-[10px] tracking-[0.2em] text-[#7A7269]">
+            <span className="hidden border-l border-[#E8E2D9] pl-4 text-[10px] tracking-[0.2em] text-[#7A7269] xl:inline">
               {totalVaultCount} LOTS
             </span>
+
+            <div className="relative border-l border-[#E8E2D9] pl-4">
+              {currentUser ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen((prev) => !prev);
+                      setConfirmDelete(false);
+                    }}
+                    className="flex cursor-pointer items-center gap-2 text-[11px] tracking-[0.18em] uppercase text-[#14110F] hover:text-[#6B141E]"
+                  >
+                    <span className="flex h-7 w-7 items-center justify-center border border-[#9C7A42] bg-[#FAF7F2] text-[10px] font-medium tracking-wider text-[#6B141E]">
+                      {initials}
+                    </span>
+                    <span className="hidden lg:inline">{firstName}</span>
+                  </button>
+
+                  {accountMenuOpen && (
+                    <div className="absolute right-0 top-11 z-50 w-80 border border-[#9C7A42]/40 bg-white p-6 shadow-2xl">
+                      <div className="flex items-start justify-between border-b border-[#EFE9DF] pb-4">
+                        <div>
+                          <p className="font-serif text-xl text-[#14110F]">
+                            {currentUser.fullName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#7A7269]">
+                            {currentUser.email}
+                          </p>
+                          <p className="text-[11px] text-[#7A7269]">
+                            {currentUser.phone} · {currentUser.city}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="cursor-pointer text-[#7A7269] hover:text-[#14110F]"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </div>
+
+                      <div className="mt-4 space-y-2 text-xs">
+                        <p className="text-[10px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          ADDRESS: {currentUser.address}
+                        </p>
+                        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
+                          <span>SAVED HEIRLOOMS</span>
+                          <span className="font-medium text-[#6B141E]">
+                            {currentUser.savedListingIds.length}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
+                          <span>SELLER KYC</span>
+                          {currentUser.sellerProfile?.kycStatus === "VERIFIED" ? (
+                            <span className="flex items-center gap-1 text-[#2D5A3D]">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              VERIFIED
+                            </span>
+                          ) : (
+                            <span className="text-[#9C7A42]">NOT VERIFIED</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-5 space-y-2 border-t border-[#EFE9DF] pt-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            onRoleChange("seller");
+                          }}
+                          className="w-full cursor-pointer border border-[#14110F] py-2 text-[10px] tracking-[0.22em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
+                        >
+                          OPEN SELLER ATELIER
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            onSignOut();
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-center gap-2 border border-[#D8CFC2] py-2 text-[10px] tracking-[0.22em] uppercase text-[#14110F] hover:border-[#6B141E] hover:text-[#6B141E]"
+                        >
+                          <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          <span>SIGN OUT</span>
+                        </button>
+
+                        {!confirmDelete ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(true)}
+                            className="flex w-full cursor-pointer items-center justify-center gap-1.5 pt-2 text-[10px] tracking-[0.2em] uppercase text-[#7A7269] hover:text-[#6B141E]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            <span>DELETE ACCOUNT</span>
+                          </button>
+                        ) : (
+                          <div className="mt-2 border border-[#6B141E]/40 bg-[#FDF2F3] p-3 text-center">
+                            <p className="text-[10px] text-[#6B141E]">
+                              Removes your profile and uploaded lots permanently.
+                            </p>
+                            <div className="mt-2 flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDelete(false)}
+                                className="flex-1 cursor-pointer border border-[#D8CFC2] bg-white py-1.5 text-[10px] tracking-[0.18em] uppercase text-[#14110F]"
+                              >
+                                CANCEL
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAccountMenuOpen(false);
+                                  setConfirmDelete(false);
+                                  onDeleteAccount();
+                                }}
+                                className="flex-1 cursor-pointer bg-[#6B141E] py-1.5 text-[10px] tracking-[0.18em] uppercase text-white"
+                              >
+                                CONFIRM
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="flex cursor-pointer items-center gap-1.5 border border-[#14110F] px-3.5 py-1.5 text-[10px] tracking-[0.22em] uppercase text-[#14110F] transition-colors hover:bg-[#6B141E] hover:border-[#6B141E] hover:text-white"
+                >
+                  <User className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>SIGN IN</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -145,18 +313,30 @@ export function CoutureNavbar({
             ))}
           </div>
 
-          <select
-            aria-label="Select city"
-            value={activeCity}
-            onChange={(e) => onCityChange(e.target.value)}
-            className="ml-3 bg-transparent text-[10px] tracking-[0.18em] uppercase text-[#14110F] focus:outline-none"
-          >
-            {CITY_NAMES.map((city) => (
-              <option key={city} value={city}>
-                {city}
-              </option>
-            ))}
-          </select>
+          <div className="ml-3 flex items-center gap-3">
+            <select
+              aria-label="Select city"
+              value={activeCity}
+              onChange={(e) => onCityChange(e.target.value)}
+              className="bg-transparent text-[10px] tracking-[0.18em] uppercase text-[#14110F] focus:outline-none"
+            >
+              {CITY_NAMES.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                currentUser ? onSignOut() : onOpenAuth()
+              }
+              className="text-[10px] tracking-[0.18em] uppercase text-[#6B141E]"
+            >
+              {currentUser ? firstName : "LOGIN"}
+            </button>
+          </div>
         </div>
 
         {searchOpen && (

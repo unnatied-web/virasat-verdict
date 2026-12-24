@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AuthModal } from "@/components/AuthModal";
 import { CoutureNavbar } from "@/components/CoutureNavbar";
 import { ListingDetailModal } from "@/components/ListingDetailModal";
 import { MarketplaceView } from "@/components/MarketplaceView";
@@ -8,13 +9,21 @@ import { MuseumArchiveView } from "@/components/MuseumArchiveView";
 import { SellerAtelierView } from "@/components/SellerAtelierView";
 import { SEED_LISTINGS } from "@/data/seedListings";
 import {
+  deleteUserAccount,
+  getCurrentUser,
+  logoutCurrentUser,
+  toggleSavedListingForUser,
+} from "@/lib/accountStorage";
+import {
   addListing,
+  deleteListingsBySeller,
   loadListings,
   markCuratorRequested,
+  recordListingMetric,
   resetVault,
   updateListingDealState,
 } from "@/lib/storage";
-import { ArtifactListing, DealState, UserRole } from "@/lib/types";
+import { ArtifactListing, DealState, UserAccount, UserRole } from "@/lib/types";
 
 export default function HomePage() {
   const [listings, setListings] = useState<ArtifactListing[]>(SEED_LISTINGS);
@@ -25,15 +34,84 @@ export default function HomePage() {
     null
   );
 
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | undefined>(undefined);
+  const [pendingAction, setPendingAction] = useState<
+    ((user: UserAccount) => void) | null
+  >(null);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setListings(loadListings());
+      const user = getCurrentUser();
+      if (user) {
+        setCurrentUser(user);
+        setActiveCity(user.city);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
   const selectedListing =
     listings.find((item) => item.id === selectedListingId) ?? null;
+
+  const requireAuth = (
+    reason: string,
+    action: (user: UserAccount) => void
+  ) => {
+    if (currentUser) {
+      action(currentUser);
+      return;
+    }
+    setAuthReason(reason);
+    setPendingAction(() => action);
+    setAuthOpen(true);
+  };
+
+  const handleAuthSuccess = (user: UserAccount) => {
+    setCurrentUser(user);
+    setActiveCity(user.city);
+    setAuthOpen(false);
+    setAuthReason(undefined);
+
+    if (pendingAction) {
+      const actionToRun = pendingAction;
+      setPendingAction(null);
+      actionToRun(user);
+    }
+  };
+
+  const handleRoleChange = (nextRole: UserRole) => {
+    if (nextRole === "seller" && !currentUser) {
+      requireAuth(
+        "Create your account first to complete Seller KYC and upload artifacts.",
+        () => setRole("seller")
+      );
+      return;
+    }
+    setRole(nextRole);
+  };
+
+  const handleSelectListing = (item: ArtifactListing) => {
+    setListings((prev) => recordListingMetric(prev, item.id, "detailViews"));
+    setSelectedListingId(item.id);
+  };
+
+  const handleFlipListing = (listingId: string) => {
+    setListings((prev) => recordListingMetric(prev, listingId, "cardFlips"));
+  };
+
+  const handleToggleSave = (listingId: string) => {
+    requireAuth("Sign in to bookmark heirlooms to your private collection.", (user) => {
+      const wasSaved = user.savedListingIds.includes(listingId);
+      const updatedUser = toggleSavedListingForUser(user, listingId);
+      setCurrentUser(updatedUser);
+      if (!wasSaved) {
+        setListings((prev) => recordListingMetric(prev, listingId, "saves"));
+      }
+    });
+  };
 
   const handlePublishListing = (newListing: ArtifactListing) => {
     setListings((prev) => addListing(prev, newListing));
@@ -42,11 +120,39 @@ export default function HomePage() {
   };
 
   const handleAdvanceDealState = (listingId: string, nextState: DealState) => {
-    setListings((prev) => updateListingDealState(prev, listingId, nextState));
+    requireAuth(
+      "Sign in with your phone, email, and address to initiate escrow and legal handoff.",
+      () => {
+        setListings((prev) =>
+          updateListingDealState(prev, listingId, nextState)
+        );
+      }
+    );
   };
 
   const handleRequestCuratorReview = (listingId: string) => {
-    setListings((prev) => markCuratorRequested(prev, listingId));
+    requireAuth(
+      "Sign in to submit an official institutional curator review request.",
+      () => {
+        setListings((prev) => markCuratorRequested(prev, listingId));
+      }
+    );
+  };
+
+  const handleSignOut = () => {
+    logoutCurrentUser();
+    setCurrentUser(null);
+    if (role === "seller") setRole("buyer");
+  };
+
+  const handleDeleteAccount = () => {
+    if (!currentUser) return;
+    const deletedId = currentUser.id;
+    deleteUserAccount(deletedId);
+    setListings((prev) => deleteListingsBySeller(prev, deletedId));
+    setCurrentUser(null);
+    setSelectedListingId(null);
+    setRole("buyer");
   };
 
   const handleResetVault = () => {
@@ -59,12 +165,20 @@ export default function HomePage() {
     <div className="min-h-screen bg-white text-[#14110F]">
       <CoutureNavbar
         role={role}
-        onRoleChange={setRole}
+        onRoleChange={handleRoleChange}
         activeCity={activeCity}
         onCityChange={setActiveCity}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         totalVaultCount={listings.length}
+        currentUser={currentUser}
+        onOpenAuth={() => {
+          setAuthReason(undefined);
+          setPendingAction(null);
+          setAuthOpen(true);
+        }}
+        onSignOut={handleSignOut}
+        onDeleteAccount={handleDeleteAccount}
       />
 
       <main>
@@ -73,9 +187,12 @@ export default function HomePage() {
             listings={listings}
             activeCity={activeCity}
             searchQuery={searchQuery}
+            savedListingIds={currentUser?.savedListingIds ?? []}
             onClearSearch={() => setSearchQuery("")}
-            onSelectListing={(item) => setSelectedListingId(item.id)}
-            onOpenSellerAtelier={() => setRole("seller")}
+            onSelectListing={handleSelectListing}
+            onFlipListing={handleFlipListing}
+            onToggleSave={handleToggleSave}
+            onOpenSellerAtelier={() => handleRoleChange("seller")}
           />
         )}
 
@@ -89,7 +206,7 @@ export default function HomePage() {
         {role === "museum" && (
           <MuseumArchiveView
             listings={listings}
-            onSelectListing={(item) => setSelectedListingId(item.id)}
+            onSelectListing={handleSelectListing}
             onRequestCuratorReview={handleRequestCuratorReview}
           />
         )}
@@ -105,7 +222,19 @@ export default function HomePage() {
         />
       )}
 
-      <footer className="border-t border-[#EFE9DF] bg-[#FAF7F2] py-12 text-center">
+      {authOpen && (
+        <AuthModal
+          defaultCity={activeCity}
+          reason={authReason}
+          onClose={() => {
+            setAuthOpen(false);
+            setPendingAction(null);
+          }}
+          onSuccess={handleAuthSuccess}
+        />
+      )}
+
+      <footer className="border-t border-[#EFE9DF] bg-white py-12 text-center">
         <p className="text-xs tracking-[0.3em] uppercase text-[#14110F]">
           VIRASAT VERDICT
         </p>

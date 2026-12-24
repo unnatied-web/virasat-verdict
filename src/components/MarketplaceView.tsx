@@ -1,7 +1,14 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ShieldCheck } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Landmark,
+  Scale,
+  ShieldCheck,
+} from "lucide-react";
 import { calculateDistanceKm, getProximityLabel } from "@/data/indianCities";
 import { EDITORIAL_PILLARS } from "@/data/seedListings";
 import { extractClosestK } from "@/lib/dsa/minHeap";
@@ -14,8 +21,11 @@ interface MarketplaceViewProps {
   listings: ArtifactListing[];
   activeCity: string;
   searchQuery: string;
+  savedListingIds: string[];
   onClearSearch: () => void;
   onSelectListing: (listing: ArtifactListing) => void;
+  onFlipListing: (listingId: string) => void;
+  onToggleSave: (listingId: string) => void;
   onOpenSellerAtelier: () => void;
 }
 
@@ -33,8 +43,11 @@ export function MarketplaceView({
   listings,
   activeCity,
   searchQuery,
+  savedListingIds,
   onClearSearch,
   onSelectListing,
+  onFlipListing,
+  onToggleSave,
   onOpenSellerAtelier,
 }: MarketplaceViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<
@@ -42,12 +55,13 @@ export function MarketplaceView({
   >("ALL");
   const slideRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLElement>(null);
+  const flippedOnceRef = useRef<Set<string>>(new Set());
 
   const trie = useMemo(() => {
     const index = new ArtifactTrie();
     for (const item of listings) {
       index.insert(
-        `${item.title} ${item.category} ${item.city} ${item.material} ${item.era}`,
+        `${item.title} ${item.category} ${item.city} ${item.material} ${item.era} ${item.sellerShopName || ""}`,
         item.id
       );
     }
@@ -98,6 +112,12 @@ export function MarketplaceView({
   const jumpToCategory = (category: "ALL" | ArtifactCategory) => {
     setSelectedCategory(category);
     galleryRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const handleCardHover = (listingId: string) => {
+    if (flippedOnceRef.current.has(listingId)) return;
+    flippedOnceRef.current.add(listingId);
+    onFlipListing(listingId);
   };
 
   return (
@@ -256,7 +276,7 @@ export function MarketplaceView({
               Private Vault
             </p>
             <p className="mt-1 text-[11px] tracking-[0.24em] uppercase text-[#7A7269]">
-              VERIFIED COLLECTION · SORTED BY DISTANCE FROM {activeCity}
+              HOVER ANY LOT TO FLIP ITS CURATOR NOTE · SORTED FROM {activeCity}
             </p>
           </div>
 
@@ -318,65 +338,100 @@ export function MarketplaceView({
           </div>
         ) : (
           <div className="mt-12 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredListings.map(({ item, distanceKm }, index) => (
-              <div key={item.id} className="contents">
-                {index === 2 && selectedCategory === "ALL" && !searchQuery && (
-                  <aside className="flex flex-col items-center justify-between border border-[#9C7A42]/45 bg-white p-8 text-center">
-                    <span className="text-[9px] tracking-[0.28em] uppercase text-[#9C7A42]">
-                      HOUSE GUARANTEE
-                    </span>
-                    <div className="my-6 flex flex-col items-center">
-                      <ShieldCheck
-                        className="mb-4 h-7 w-7 text-[#6B141E]"
-                        strokeWidth={1.25}
-                      />
-                      <p className="font-serif text-xl italic leading-relaxed text-[#14110F]">
-                        Two isolated AI agents. Zero shared memory.
-                      </p>
-                      <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
-                        Our Buyer Auditor never trusts the Seller&apos;s
-                        valuation. High-value metals, gemstones, and 100-year
-                        antiquities are hard-locked behind BIS, IGI, and ASI
-                        verification gates.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onOpenSellerAtelier}
-                      className="cursor-pointer border-b border-[#6B141E] pb-0.5 text-[10px] tracking-[0.22em] uppercase text-[#6B141E]"
-                    >
-                      CONSIGN AN HEIRLOOM
-                    </button>
-                  </aside>
-                )}
+            {filteredListings.map(({ item, distanceKm }) => {
+              const isSaved = savedListingIds.includes(item.id);
 
+              return (
                 <article
+                  key={item.id}
+                  onMouseEnter={() => handleCardHover(item.id)}
                   onClick={() => onSelectListing(item)}
-                  className="group flex cursor-pointer flex-col text-center"
+                  className="flex cursor-pointer flex-col text-center"
                 >
-                  <div className="relative">
-                    <ArtifactFrame
-                      src={item.imageUrl}
-                      alt={item.title}
-                      category={item.category}
-                      aspectClass="aspect-[3/4]"
-                    />
-                    {item.possibleAntiquityOver100Years && (
-                      <span className="absolute left-3 top-3 bg-[#6B141E] px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-white">
-                        ASI 100+ YR
-                      </span>
-                    )}
-                    {item.hasCertificate && (
-                      <span className="absolute right-3 top-3 border border-[#9C7A42]/60 bg-white/90 px-2 py-0.5 text-[9px] tracking-[0.18em] uppercase text-[#14110F]">
-                        CERTIFIED
-                      </span>
-                    )}
+                  <div className="flip-perspective flip-group relative aspect-[3/4] w-full">
+                    <div className="flip-card-inner">
+                      <div className="flip-face overflow-hidden">
+                        <ArtifactFrame
+                          src={item.imageUrl}
+                          alt={item.title}
+                          category={item.category}
+                          aspectClass="h-full w-full"
+                          priorityZoom={false}
+                        />
+                        {item.possibleAntiquityOver100Years && (
+                          <span className="absolute left-3 top-3 bg-[#6B141E] px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-white">
+                            ASI 100+ YR
+                          </span>
+                        )}
+                        {item.hasCertificate && (
+                          <span className="absolute right-3 top-3 border border-[#9C7A42]/60 bg-white/90 px-2 py-0.5 text-[9px] tracking-[0.18em] uppercase text-[#14110F]">
+                            CERTIFIED
+                          </span>
+                        )}
+                        <span className="absolute bottom-3 right-3 bg-[#14110F]/65 px-2.5 py-1 text-[8px] tracking-[0.22em] uppercase text-white/90">
+                          HOVER FOR NOTE
+                        </span>
+                      </div>
+
+                      <div className="flip-face flip-face-back flex flex-col justify-between border border-[#9C7A42]/50 bg-[#FAF7F2] p-6 text-left">
+                        <div>
+                          <div className="flex items-center justify-between text-[9px] tracking-[0.22em] uppercase text-[#9C7A42]">
+                            <span>{item.era}</span>
+                            <span>{item.city}</span>
+                          </div>
+                          <h4 className="mt-2 font-serif text-xl leading-snug text-[#14110F]">
+                            {item.title}
+                          </h4>
+                          <div className="my-3 h-px w-10 bg-[#6B141E]/40" />
+                          <p className="font-serif text-sm italic leading-relaxed text-[#14110F]/90 line-clamp-4">
+                            {item.summary}
+                          </p>
+                          <p className="mt-3 text-[11px] leading-relaxed text-[#7A7269] line-clamp-2">
+                            <strong className="font-medium text-[#14110F]">
+                              Craft:
+                            </strong>{" "}
+                            {item.material}
+                          </p>
+                          {item.sellerShopName && (
+                            <p className="mt-2 text-[10px] tracking-[0.16em] uppercase text-[#6B141E]">
+                              HOUSE: {item.sellerShopName}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-[#E6DDD0] pt-4">
+                          <span className="border-b border-[#6B141E] pb-0.5 text-[10px] tracking-[0.2em] uppercase text-[#6B141E]">
+                            OPEN DOSSIER
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleSave(item.id);
+                            }}
+                            aria-label="Save heirloom"
+                            className={`flex cursor-pointer items-center gap-1 border px-2.5 py-1 text-[9px] tracking-[0.18em] uppercase transition-colors ${
+                              isSaved
+                                ? "border-[#6B141E] bg-[#6B141E] text-white"
+                                : "border-[#D8CFC2] bg-white text-[#14110F] hover:border-[#6B141E]"
+                            }`}
+                          >
+                            <Heart
+                              className="h-3 w-3"
+                              fill={isSaved ? "currentColor" : "none"}
+                              strokeWidth={1.5}
+                            />
+                            <span>{isSaved ? "SAVED" : "SAVE"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <p className="mt-4 text-[10px] tracking-[0.22em] uppercase text-[#7A7269]">
                     {item.category} · {item.city}
                   </p>
-                  <h3 className="mt-1.5 font-serif text-xl font-normal leading-snug text-[#14110F] transition-colors group-hover:text-[#6B141E]">
+                  <h3 className="mt-1.5 font-serif text-xl font-normal leading-snug text-[#14110F] transition-colors hover:text-[#6B141E]">
                     {item.title}
                   </h3>
                   <p className="mt-1 text-xs tracking-[0.12em] text-[#14110F]">
@@ -385,17 +440,95 @@ export function MarketplaceView({
                   <p className="mt-1 text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
                     {getProximityLabel(distanceKm)}
                   </p>
-
-                  <div className="mt-4">
-                    <span className="inline-block border-b border-[#14110F] pb-0.5 text-[10px] tracking-[0.22em] uppercase text-[#14110F] transition-colors group-hover:border-[#6B141E] group-hover:text-[#6B141E]">
-                      INSPECT &amp; AUDIT
-                    </span>
-                  </div>
                 </article>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
+      </section>
+
+      <section className="border-t border-[#EFE9DF] bg-[#FAF7F2] py-20">
+        <div className="mx-auto max-w-[1440px] px-6 lg:px-12">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-[10px] tracking-[0.3em] uppercase text-[#9C7A42]">
+              THE VIRASAT PROTOCOL
+            </p>
+            <h2 className="mt-2 font-script text-5xl leading-none text-[#6B141E]">
+              House Guarantee
+            </h2>
+            <p className="mt-4 font-serif text-lg italic text-[#14110F]/85">
+              Every heirloom inside this vault is protected by strictly isolated
+              dual-agent intelligence, deterministic legal gates, and
+              advocate-witnessed ownership transfer.
+            </p>
+          </div>
+
+          <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-3">
+            <div className="border border-[#E6DDD0] bg-white p-8 text-center">
+              <ShieldCheck
+                className="mx-auto h-7 w-7 text-[#6B141E]"
+                strokeWidth={1.3}
+              />
+              <p className="mt-4 text-[10px] tracking-[0.24em] uppercase text-[#9C7A42]">
+                01 · ZERO SHARED MEMORY
+              </p>
+              <h3 className="mt-2 font-serif text-2xl text-[#14110F]">
+                Dual Isolated AI Agents
+              </h3>
+              <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
+                Our Seller Agent refines cataloging and market range, while an
+                independent, skeptical Buyer Auditor runs separately with an
+                O(1) LRU cache to expose overpricing and visual red flags.
+              </p>
+            </div>
+
+            <div className="border border-[#E6DDD0] bg-white p-8 text-center">
+              <Landmark
+                className="mx-auto h-7 w-7 text-[#6B141E]"
+                strokeWidth={1.3}
+              />
+              <p className="mt-4 text-[10px] tracking-[0.24em] uppercase text-[#9C7A42]">
+                02 · BIS, IGI &amp; ASI 1972
+              </p>
+              <h3 className="mt-2 font-serif text-2xl text-[#14110F]">
+                Physical Lab &amp; KYC Gates
+              </h3>
+              <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
+                Sellers must pass identity KYC before listing. Precious metals,
+                gemstones, and 100+ year antiquities cannot bypass physical
+                assaying or Antiquities Act compliance.
+              </p>
+            </div>
+
+            <div className="border border-[#E6DDD0] bg-white p-8 text-center">
+              <Scale
+                className="mx-auto h-7 w-7 text-[#6B141E]"
+                strokeWidth={1.3}
+              />
+              <p className="mt-4 text-[10px] tracking-[0.24em] uppercase text-[#9C7A42]">
+                03 · DEALGRAPH ENFORCEMENT
+              </p>
+              <h3 className="mt-2 font-serif text-2xl text-[#14110F]">
+                Transparent 70 / 30 Escrow
+              </h3>
+              <p className="mt-3 text-xs leading-relaxed text-[#7A7269]">
+                A Directed State Graph blocks illegal jumps straight to payment.
+                Platform, lab coordination, and enrolled advocate sale deed fees
+                split transparently: 70% Buyer, 30% Seller.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-12 text-center">
+            <button
+              type="button"
+              onClick={onOpenSellerAtelier}
+              className="cursor-pointer border border-[#14110F] bg-[#14110F] px-8 py-3.5 text-[10px] tracking-[0.24em] uppercase text-white transition-colors hover:border-[#6B141E] hover:bg-[#6B141E]"
+            >
+              CONSIGN AN HEIRLOOM IN SELLER ATELIER
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   );
