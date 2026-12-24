@@ -17,8 +17,10 @@ export default function Icon() {
     (
       <div
         style={{
-          width: "100%",
-          height: "100%",
+          width: 64,
+          height: 64,
+          borderRadius: 32,
+          overflow: "hidden",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -28,10 +30,9 @@ export default function Icon() {
         <img
           src={dataUrl}
           alt="Virasat Verdict"
-          width={64}
-          height={64}
+          width={70}
+          height={70}
           style={{
-            borderRadius: 32,
             objectFit: "cover",
           }}
         />
