@@ -46,11 +46,12 @@ const ALL_CATEGORIES: Array<"ALL" | ArtifactCategory> = [
   "Heirloom Textiles",
   "Antique Coins",
   "Art & Curios",
+  "Other",
 ];
 
 function getItemSearchKeywords(item: ArtifactListing): string {
   const combined =
-    `${item.title} ${item.category} ${item.material} ${item.summary}`.toLowerCase();
+    `${item.title} ${item.category} ${item.customCategory || ""} ${item.material} ${item.summary}`.toLowerCase();
   const extra: string[] = [];
 
   if (
@@ -90,15 +91,22 @@ function getItemSearchKeywords(item: ArtifactListing): string {
   }
   if (
     item.category === "Temple Bronzes" ||
-    /(bronze|nataraja|idol|statue|sculpture)/i.test(combined)
+    /(bronze|nataraja|idol|statue|sculpture|ganesh|shiva|stone|granite|marble|murti)/i.test(
+      combined
+    )
   ) {
-    extra.push("bronze bronzes sculpture statue idol murti");
+    extra.push("bronze bronzes sculpture statue idol murti stone carving");
   }
   if (
     item.category === "Art & Curios" ||
-    /(painting|canvas|lamp|vessel|dokra|bidri|art)/i.test(combined)
+    item.category === "Other" ||
+    /(painting|canvas|lamp|vessel|dokra|bidri|art|wood|terracotta|brass|clay|stone)/i.test(
+      combined
+    )
   ) {
-    extra.push("art artwork painting paintings curio decor lamp vessel craft");
+    extra.push(
+      "art artwork painting paintings curio decor lamp vessel craft carving wood stone brass terracotta"
+    );
   }
 
   return extra.join(" ");
@@ -135,7 +143,7 @@ export function MarketplaceView({
       const stateName = getStateForCity(item.city);
       const itemKeywords = getItemSearchKeywords(item);
       index.insert(
-        `${item.title} ${item.category} ${item.city} ${stateName} ${item.material} ${item.era} ${item.sellerShopName || ""} ${itemKeywords}`,
+        `${item.title} ${item.category} ${item.customCategory || ""} ${item.city} ${stateName} ${item.material} ${item.era} ${item.sellerShopName || ""} ${itemKeywords}`,
         item.id
       );
     }
@@ -355,7 +363,7 @@ export function MarketplaceView({
                   <ArtifactFrame
                     src={item.imageUrl}
                     alt={item.title}
-                    category={item.category}
+                    category={item.customCategory || item.category}
                     aspectClass="aspect-[4/5]"
                   />
                   <div className="mt-3.5 flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
@@ -495,6 +503,7 @@ export function MarketplaceView({
           <div className="mt-12 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
             {filteredListings.map(({ item, distanceKm, views }) => {
               const isSaved = savedListingIds.includes(item.id);
+              const categoryLabel = item.customCategory || item.category;
 
               return (
                 <article
@@ -509,7 +518,7 @@ export function MarketplaceView({
                         <ArtifactFrame
                           src={item.imageUrl}
                           alt={item.title}
-                          category={item.category}
+                          category={categoryLabel}
                           aspectClass="h-full w-full"
                           priorityZoom={false}
                         />
@@ -599,7 +608,7 @@ export function MarketplaceView({
                   </div>
 
                   <p className="mt-4 text-[10px] tracking-[0.22em] uppercase text-[#7A7269]">
-                    {item.category} · {item.city}
+                    {categoryLabel} · {item.city}
                   </p>
                   <h3 className="mt-1.5 font-serif text-xl font-normal leading-snug text-[#14110F] transition-colors hover:text-[#6B141E]">
                     {item.title}

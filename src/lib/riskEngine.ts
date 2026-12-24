@@ -46,6 +46,7 @@ const CENTER_BY_CATEGORY: Record<ArtifactCategory, string> = {
   "Heirloom Textiles": "Certified Textile Conservator & Zari Silver-Content Assay",
   "Antique Coins": "Numismatic Authentication Grading Service (PCGS / NGC / Indian Numismatic Society)",
   "Art & Curios": "Independent Fine Art & Provenance Appraiser",
+  Other: "Independent Fine Art, Craft & Heritage Appraiser",
 };
 
 interface RiskInput {

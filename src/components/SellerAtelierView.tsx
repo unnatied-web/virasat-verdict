@@ -54,6 +54,7 @@ const CATEGORIES: ArtifactCategory[] = [
   "Heirloom Textiles",
   "Antique Coins",
   "Art & Curios",
+  "Other",
 ];
 
 const POLISH_TONES: PolishTone[] = [
@@ -100,6 +101,7 @@ export function SellerAtelierView({
   const [imageMimeType, setImageMimeType] = useState("image/jpeg");
   const [claimedCategory, setClaimedCategory] =
     useState<ArtifactCategory>("Royal Jewellery");
+  const [customCategory, setCustomCategory] = useState("");
   const [city, setCity] = useState(currentUser.city || activeCity);
   const [sellerNotes, setSellerNotes] = useState("");
   const [appraising, setAppraising] = useState(false);
@@ -178,12 +180,28 @@ export function SellerAtelierView({
       setAppraisalError("Please upload an heirloom or artwork photograph first.");
       return;
     }
+
+    const trimmedCustom = customCategory.trim();
+    if (claimedCategory === "Other" && trimmedCustom.length < 2) {
+      setAppraisalError(
+        "Please specify your craft or item type (e.g. Stone Idol, Wood Carving, Terracotta)."
+      );
+      return;
+    }
+
     setAppraising(true);
     setAppraisalError(null);
     setPublishError(null);
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 35000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 45000);
     try {
+      const combinedNotes =
+        claimedCategory === "Other"
+          ? `Custom craft type: ${trimmedCustom}.${
+              sellerNotes.trim() ? ` ${sellerNotes.trim()}` : ""
+            }`
+          : sellerNotes.trim();
+
       const res = await fetch("/api/seller-agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -192,8 +210,10 @@ export function SellerAtelierView({
           imageBase64,
           mimeType: imageMimeType,
           claimedCategory,
+          customCategory:
+            claimedCategory === "Other" ? trimmedCustom : undefined,
           city,
-          sellerNotes,
+          sellerNotes: combinedNotes,
         }),
       });
       const payload = await res.json();
@@ -202,7 +222,12 @@ export function SellerAtelierView({
       }
 
       const result = payload as SellerAppraisal;
-      setAppraisal(result);
+      setAppraisal({
+        ...result,
+        category: claimedCategory === "Other" ? "Other" : result.category,
+        customCategory:
+          claimedCategory === "Other" ? trimmedCustom : undefined,
+      });
       setDraftTitle(result.itemTitle);
       setDraftDescription(result.listingSummary);
       const midpoint = Math.round(
@@ -216,7 +241,7 @@ export function SellerAtelierView({
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setAppraisalError(
-          "Seller AI timed out after 35s. Please try again in a moment."
+          "Seller AI timed out after 45s. Please try again in a moment."
         );
       } else {
         setAppraisalError(
@@ -240,12 +265,17 @@ export function SellerAtelierView({
     setPolishError(null);
     setPolishProvider(null);
     try {
+      const resolvedCategoryLabel =
+        claimedCategory === "Other"
+          ? customCategory.trim() || "Other Indian Craft"
+          : appraisal?.category ?? claimedCategory;
+
       const res = await fetch("/api/seller-polish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: draftTitle,
-          category: appraisal?.category ?? claimedCategory,
+          category: resolvedCategoryLabel,
           era: appraisal?.estimatedEra,
           material: appraisal?.materialAssessment,
           draftDescription,
@@ -287,10 +317,18 @@ export function SellerAtelierView({
         Math.round(Number(askingPrice) || appraisal.estimatedValueINR.min)
       );
 
+      const finalCategory: ArtifactCategory =
+        claimedCategory === "Other" ? "Other" : appraisal.category;
+      const finalCustomCategory =
+        claimedCategory === "Other"
+          ? customCategory.trim() || undefined
+          : undefined;
+
       const newListing: ArtifactListing = {
         id: `vv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: draftTitle.trim() || appraisal.itemTitle,
-        category: appraisal.category,
+        category: finalCategory,
+        customCategory: finalCustomCategory,
         era: appraisal.estimatedEra,
         material: appraisal.materialAssessment,
         askingPriceINR: numericPrice,
@@ -337,6 +375,12 @@ export function SellerAtelierView({
   const myListingIds = new Set(myListings.map((l) => l.id));
   const incomingMessages = allMessages.filter(
     (m) => myListingIds.has(m.listingId) && m.senderId !== currentUser.id
+  );
+  const exhibitionRequestedListings = myListings.filter(
+    (l) => Boolean(l.curatorRequested)
+  );
+  const exhibitionMessages = incomingMessages.filter((m) =>
+    /(exhibition|museum|curator|auction|showcase)/i.test(m.text)
   );
 
   const totalImpressions = myListings.reduce(
@@ -401,7 +445,12 @@ export function SellerAtelierView({
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>03 · MY LOTS &amp; INSIGHTS ({myListings.length})</span>
+            <span>
+              03 · MY LOTS &amp; INSIGHTS ({myListings.length})
+              {exhibitionRequestedListings.length > 0
+                ? ` · ${exhibitionRequestedListings.length} REQ`
+                : ""}
+            </span>
           </button>
         </div>
 
@@ -583,14 +632,17 @@ export function SellerAtelierView({
                   </label>
                   <select
                     value={claimedCategory}
-                    onChange={(e) =>
-                      setClaimedCategory(e.target.value as ArtifactCategory)
-                    }
+                    onChange={(e) => {
+                      const next = e.target.value as ArtifactCategory;
+                      setClaimedCategory(next);
+                      setAppraisalError(null);
+                      if (next !== "Other") setCustomCategory("");
+                    }}
                     className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
                   >
                     {CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {cat === "Other" ? "Other (Specify Craft Type)" : cat}
                       </option>
                     ))}
                   </select>
@@ -614,6 +666,21 @@ export function SellerAtelierView({
                 </div>
               </div>
 
+              {claimedCategory === "Other" && (
+                <div className="mt-4">
+                  <label className="block text-[10px] tracking-[0.2em] uppercase text-[#6B141E]">
+                    SPECIFY CRAFT / ITEM TYPE *
+                  </label>
+                  <input
+                    type="text"
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    placeholder="e.g. Stone Idol, Wood Carving, Terracotta, Brassware, Folk Painting..."
+                    className="mt-1.5 w-full border border-[#9C7A42]/60 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
+
               <div className="mt-4">
                 <label className="block text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
                   ITEM DETAILS / MAKER MARKS (CHECKED BY AI)
@@ -622,7 +689,7 @@ export function SellerAtelierView({
                   rows={3}
                   value={sellerNotes}
                   onChange={(e) => setSellerNotes(e.target.value)}
-                  placeholder="e.g. 22K Jaipur kundan ring, grandmother heirloom, 1955, IGI card available..."
+                  placeholder="e.g. Carved black granite Ganesh idol, family heirloom, 1960s, hand-chiseled base..."
                   className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
                 />
               </div>
@@ -942,7 +1009,7 @@ export function SellerAtelierView({
 
         {activeTab === "insights" && (
           <div className="mt-10 space-y-10">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
               <div className="border border-[#E6DDD0] bg-white p-6 text-center">
                 <p className="text-[9px] tracking-[0.24em] uppercase text-[#7A7269]">
                   TOTAL IMPRESSIONS
@@ -975,7 +1042,82 @@ export function SellerAtelierView({
                   {incomingMessages.length}
                 </p>
               </div>
+              <div className="col-span-2 border border-[#9C7A42]/50 bg-[#FFFDF9] p-6 text-center sm:col-span-1">
+                <p className="text-[9px] tracking-[0.24em] uppercase text-[#9C7A42]">
+                  EXHIBITION REQS
+                </p>
+                <p className="mt-2 font-serif text-3xl text-[#6B141E]">
+                  {exhibitionRequestedListings.length}
+                </p>
+              </div>
             </div>
+
+            {exhibitionRequestedListings.length > 0 && (
+              <div className="border border-[#9C7A42]/60 bg-white p-7">
+                <div className="flex items-center gap-2 text-[10px] font-medium tracking-[0.24em] uppercase text-[#6B141E]">
+                  <Landmark className="h-4 w-4 text-[#9C7A42]" strokeWidth={1.5} />
+                  <span>
+                    EXHIBITION, MUSEUM &amp; AUCTION REQUESTS (
+                    {exhibitionRequestedListings.length})
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-[#7A7269]">
+                  A curator or exhibition host requested showcase consideration
+                  for the lot(s) below. Open the inbox to coordinate terms
+                  directly off-platform.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  {exhibitionRequestedListings.map((lot) => {
+                    const lotMsgs = allMessages.filter(
+                      (m) => m.listingId === lot.id
+                    );
+                    return (
+                      <div
+                        key={lot.id}
+                        className="flex flex-wrap items-center justify-between gap-4 border border-[#E6DDD0] bg-[#FAF7F2] p-4"
+                      >
+                        <div className="flex items-center gap-4">
+                          <img
+                            src={lot.imageUrl}
+                            alt={lot.title}
+                            className="h-16 w-12 shrink-0 border border-[#E6DDD0] object-cover"
+                          />
+                          <div>
+                            <p className="text-[9px] tracking-[0.2em] uppercase text-[#9C7A42]">
+                              {lot.customCategory || lot.category} · {lot.city}
+                            </p>
+                            <h4 className="mt-0.5 font-serif text-lg text-[#14110F]">
+                              {lot.title}
+                            </h4>
+                            <p className="mt-0.5 text-[10px] tracking-[0.16em] uppercase text-[#6B141E]">
+                              CURATOR / EXHIBITION REVIEW REQUESTED
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenListing(lot, "messages")}
+                            className="cursor-pointer bg-[#6B141E] px-4 py-2 text-[9px] tracking-[0.2em] uppercase text-white hover:bg-[#520F17]"
+                          >
+                            OPEN INBOX ({lotMsgs.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenListing(lot, "dossier")}
+                            className="cursor-pointer border border-[#14110F] px-4 py-2 text-[9px] tracking-[0.2em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
+                          >
+                            VIEW LOT
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {myListings.length === 0 ? (
               <div className="border border-[#E6DDD0] bg-white py-16 text-center">
@@ -988,7 +1130,7 @@ export function SellerAtelierView({
                 </h3>
                 <p className="mt-2 text-xs text-[#7A7269]">
                   Publish your first piece to track reach, flips, saves, Buyer
-                  AI audits, and collector messages.
+                  AI audits, exhibition requests, and collector messages.
                 </p>
                 <button
                   type="button"
@@ -1029,7 +1171,8 @@ export function SellerAtelierView({
                         <div className="flex flex-col justify-between">
                           <div>
                             <p className="text-[9px] tracking-[0.22em] uppercase text-[#9C7A42]">
-                              {item.category} · {item.city}
+                              {item.customCategory || item.category} ·{" "}
+                              {item.city}
                             </p>
                             <h3 className="mt-1 font-serif text-xl leading-snug text-[#14110F]">
                               {item.title}
@@ -1037,6 +1180,17 @@ export function SellerAtelierView({
                             <p className="mt-1 text-xs font-medium text-[#6B141E]">
                               {formatINR(item.askingPriceINR)}
                             </p>
+                            {item.curatorRequested ? (
+                              <span className="mt-1.5 inline-flex items-center gap-1 bg-[#6B141E] px-2 py-0.5 text-[8px] tracking-[0.18em] uppercase text-white">
+                                <Landmark className="h-2.5 w-2.5" />
+                                EXHIBITION REQUESTED
+                              </span>
+                            ) : item.museumOptIn ? (
+                              <span className="mt-1.5 inline-flex items-center gap-1 border border-[#9C7A42]/50 bg-[#FAF7F2] px-2 py-0.5 text-[8px] tracking-[0.18em] uppercase text-[#9C7A42]">
+                                <Landmark className="h-2.5 w-2.5" />
+                                EXHIBITION OPT-IN
+                              </span>
+                            ) : null}
                           </div>
                           <div className="flex flex-wrap gap-2 pt-3">
                             <button
@@ -1171,12 +1325,15 @@ export function SellerAtelierView({
             {incomingMessages.length > 0 && (
               <div className="border border-[#E6DDD0] bg-white p-7">
                 <p className="text-[10px] tracking-[0.24em] uppercase text-[#6B141E]">
-                  INCOMING COLLECTOR ENQUIRIES
+                  INCOMING COLLECTOR &amp; EXHIBITION ENQUIRIES
                 </p>
                 <div className="mt-4 space-y-3">
                   {incomingMessages.map((msg) => {
                     const targetListing = myListings.find(
                       (l) => l.id === msg.listingId
+                    );
+                    const isExhibitionMsg = exhibitionMessages.some(
+                      (em) => em.id === msg.id
                     );
                     return (
                       <div
@@ -1184,10 +1341,17 @@ export function SellerAtelierView({
                         className="flex flex-wrap items-center justify-between gap-4 border border-[#EFE9DF] bg-[#FAF7F2] p-4 text-xs"
                       >
                         <div>
-                          <p className="text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
-                            {msg.senderName} ({msg.senderCity}) ·{" "}
-                            {msg.listingTitle}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
+                              {msg.senderName} ({msg.senderCity}) ·{" "}
+                              {msg.listingTitle}
+                            </p>
+                            {isExhibitionMsg && (
+                              <span className="bg-[#6B141E] px-2 py-0.5 text-[8px] tracking-[0.18em] uppercase text-white">
+                                EXHIBITION / AUCTION
+                              </span>
+                            )}
+                          </div>
                           <p className="mt-1 text-[#14110F]">{msg.text}</p>
                         </div>
                         {targetListing && (

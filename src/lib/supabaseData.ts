@@ -81,6 +81,30 @@ function getEmailRedirectUrl(): string | undefined {
   return window.location.origin;
 }
 
+function parseStoredCategory(raw: string): {
+  category: ArtifactCategory;
+  customCategory?: string;
+} {
+  if (raw.startsWith("Other:")) {
+    const custom = raw.slice("Other:".length).trim();
+    return {
+      category: "Other",
+      customCategory: custom || undefined,
+    };
+  }
+  return { category: raw as ArtifactCategory };
+}
+
+function encodeStoredCategory(
+  category: ArtifactCategory,
+  customCategory?: string
+): string {
+  if (category === "Other" && customCategory?.trim()) {
+    return `Other: ${customCategory.trim()}`;
+  }
+  return category;
+}
+
 function mapProfileRow(row: ProfileRow): UserAccount {
   return {
     id: row.id,
@@ -98,10 +122,13 @@ function mapProfileRow(row: ProfileRow): UserAccount {
 }
 
 function mapListingRow(row: ListingRow): ArtifactListing {
+  const { category, customCategory } = parseStoredCategory(row.category);
+
   return {
     id: row.id,
     title: row.title,
-    category: row.category as ArtifactCategory,
+    category,
+    customCategory,
     era: row.era,
     material: row.material,
     askingPriceINR: row.asking_price_inr,
@@ -490,7 +517,7 @@ export async function insertListingToSupabase(
   const rowPayload = {
     id: listing.id,
     title: listing.title,
-    category: listing.category,
+    category: encodeStoredCategory(listing.category, listing.customCategory),
     era: listing.era,
     material: listing.material,
     asking_price_inr: listing.askingPriceINR,

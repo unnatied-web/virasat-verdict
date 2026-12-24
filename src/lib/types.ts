@@ -6,7 +6,8 @@ export type ArtifactCategory =
   | "Vintage Horology"
   | "Heirloom Textiles"
   | "Antique Coins"
-  | "Art & Curios";
+  | "Art & Curios"
+  | "Other";
 
 export type DealState =
   | "LISTED"
@@ -102,6 +103,7 @@ export interface DirectMessage {
 export interface SellerAppraisal {
   itemTitle: string;
   category: ArtifactCategory;
+  customCategory?: string;
   estimatedEra: string;
   materialAssessment: string;
   estimatedValueINR: { min: number; max: number };
@@ -142,6 +144,7 @@ export interface ArtifactListing {
   id: string;
   title: string;
   category: ArtifactCategory;
+  customCategory?: string;
   era: string;
   material: string;
   askingPriceINR: number;

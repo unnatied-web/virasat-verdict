@@ -17,6 +17,7 @@ const VALID_CATEGORIES: ArtifactCategory[] = [
   "Heirloom Textiles",
   "Antique Coins",
   "Art & Curios",
+  "Other",
 ];
 
 const SELLER_RESPONSE_SCHEMA: Schema = {
@@ -76,6 +77,7 @@ interface SellerRequestBody {
   imageBase64?: string;
   mimeType?: string;
   claimedCategory?: ArtifactCategory;
+  customCategory?: string;
   city?: string;
   sellerNotes?: string;
 }
@@ -94,8 +96,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const customCategory = body.customCategory?.trim() || "";
+    if (body.claimedCategory === "Other" && customCategory.length < 2) {
+      return NextResponse.json(
+        {
+          error:
+            "Please specify your craft or item type when selecting Other.",
+        },
+        { status: 400 }
+      );
+    }
+
     const ragChunks = retrieveHeritageContext(
-      `${body.claimedCategory || ""} ${body.sellerNotes || ""}`,
+      `${body.claimedCategory || ""} ${customCategory} ${body.sellerNotes || ""}`,
       body.claimedCategory,
       3
     );
@@ -103,8 +116,8 @@ export async function POST(request: Request) {
     const systemInstruction = [
       "You are the Seller Cataloging, Authenticity Gatekeeper, and Appraisal Agent for VirasatVerdict, an Indian art, craft, and heritage discovery network.",
       "You operate strictly on the seller side with zero visibility into any buyer agent.",
-      "STRICT GATEKEEPER CHECK 1 (isGenuineArtifact): Inspect the uploaded image first. If it shows garbage, trash, a random selfie, a meme, a screenshot, plain text, food, an everyday unrelated item, or anything that is NOT a genuine craft, art, jewellery, textile, coin, watch, bronze, or heritage collectible, set isGenuineArtifact to false and clearly explain why in mismatchReason.",
-      "STRICT GATEKEEPER CHECK 2 (matchesDescription): Compare the actual object visible in the photo against BOTH the Claimed Category and the Seller Notes. If the seller uploads one object (for example a coin, watch, or lamp) while claiming another object or category (for example writing 'ring', 'necklace', 'saree', or picking the wrong category), set matchesDescription to false and explain the exact discrepancy in mismatchReason.",
+      "STRICT GATEKEEPER CHECK 1 (isGenuineArtifact): Inspect the uploaded image first. Genuine items include Indian craft, fine art, paintings, stone/wood/marble carvings and idols, temple bronzes, brassware, terracotta, pottery, jewellery, handloom textiles, antique coins, vintage watches, manuscripts, or cultural collectibles. If the image shows garbage, trash, a random selfie, a meme, a screenshot, plain text, food, an everyday mass-market unrelated item, or anything that is NOT genuine craft, art, or heritage, set isGenuineArtifact to false and clearly explain why in mismatchReason.",
+      "STRICT GATEKEEPER CHECK 2 (matchesDescription): Compare the actual object visible in the photo against BOTH the Claimed Category (or Custom Craft / Item Type when Claimed Category is 'Other') and the Seller Notes. When Claimed Category is 'Other', judge accuracy against the Custom Craft / Item Type and Seller Notes (and return 'Other' as category). If the seller uploads one object (for example a coin, watch, or lamp) while claiming another object or type (for example writing 'ring', 'necklace', 'saree', or 'stone idol' for an unrelated item), set matchesDescription to false and explain the exact discrepancy in mismatchReason.",
       "Only set mismatchReason to an empty string when BOTH isGenuineArtifact and matchesDescription are true.",
       "Provide a grounded, realistic Indian market reference range in INR. Never overinflate estimates.",
       "If the object involves gold, diamonds, gemstones, silver, or unclear hallmarks, set requiresPhysicalLabCheck to true.",
@@ -115,12 +128,15 @@ export async function POST(request: Request) {
     const userPrompt = [
       `Seller City: ${body.city || "India"}`,
       `Claimed Category: ${body.claimedCategory || "Unspecified"}`,
+      ...(customCategory
+        ? [`Custom Craft / Item Type: ${customCategory}`]
+        : []),
       `Seller Notes: ${body.sellerNotes?.trim() || "None provided"}`,
       "",
       "Relevant Indian Verification & Compliance Standards (RAG Context):",
       formatRagContextForPrompt(ragChunks),
       "",
-      "Verify that the photograph is a genuine craft/heritage item AND matches the claimed category and seller notes, then return the required JSON structure.",
+      "Verify that the photograph is a genuine craft/heritage item AND matches the claimed category/custom type and seller notes, then return the required JSON structure.",
     ].join("\n");
 
     const { data, providerUsed } = await generateVisionJson<RawSellerResponse>({
@@ -132,11 +148,12 @@ export async function POST(request: Request) {
       temperature: 0.2,
     });
 
-    const normalizedCategory: ArtifactCategory = VALID_CATEGORIES.includes(
-      data.category as ArtifactCategory
-    )
-      ? (data.category as ArtifactCategory)
-      : body.claimedCategory || "Art & Curios";
+    const normalizedCategory: ArtifactCategory =
+      body.claimedCategory === "Other"
+        ? "Other"
+        : VALID_CATEGORIES.includes(data.category as ArtifactCategory)
+          ? (data.category as ArtifactCategory)
+          : body.claimedCategory || "Art & Curios";
 
     const clampedConfidence = Math.min(
       100,
@@ -172,6 +189,9 @@ export async function POST(request: Request) {
     const appraisal: SellerAppraisal = {
       itemTitle: data.itemTitle.trim(),
       category: normalizedCategory,
+      ...(normalizedCategory === "Other" && customCategory
+        ? { customCategory }
+        : {}),
       estimatedEra: data.estimatedEra.trim(),
       materialAssessment: data.materialAssessment.trim(),
       estimatedValueINR: { min: minVal, max: maxVal },
