@@ -76,6 +76,44 @@ interface MessageRow {
   created_at: string;
 }
 
+export function calculateAgeFromDob(dobString: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobString.trim());
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dob = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    Number.isNaN(dob.getTime()) ||
+    dob.getUTCFullYear() !== year ||
+    dob.getUTCMonth() !== month - 1 ||
+    dob.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const now = new Date();
+  let age = now.getUTCFullYear() - year;
+  const monthDiff = now.getUTCMonth() + 1 - month;
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < day)) {
+    age -= 1;
+  }
+  return age;
+}
+
+export async function getSupabaseAccessToken(): Promise<string | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  return session?.access_token ?? null;
+}
+
 function getEmailRedirectUrl(): string | undefined {
   if (typeof window === "undefined") return undefined;
   return window.location.origin;
@@ -95,17 +133,15 @@ function parseStoredCategory(raw: string): {
   return { category: raw as ArtifactCategory };
 }
 
-function encodeStoredCategory(
-  category: ArtifactCategory,
-  customCategory?: string
-): string {
-  if (category === "Other" && customCategory?.trim()) {
-    return `Other: ${customCategory.trim()}`;
-  }
-  return category;
-}
+function mapProfileRow(row: ProfileRow, authUser?: User | null): UserAccount {
+  const meta = (authUser?.user_metadata ?? {}) as Record<string, unknown>;
+  const dateOfBirth =
+    typeof meta.date_of_birth === "string" ? meta.date_of_birth : undefined;
+  const computedAge = dateOfBirth ? calculateAgeFromDob(dateOfBirth) : null;
+  const adultVerified =
+    meta.adult_verified === true &&
+    (computedAge === null || computedAge >= 18);
 
-function mapProfileRow(row: ProfileRow): UserAccount {
   return {
     id: row.id,
     fullName: row.full_name,
@@ -113,6 +149,8 @@ function mapProfileRow(row: ProfileRow): UserAccount {
     phone: row.phone || "",
     address: row.address || "",
     city: row.city || "Raipur",
+    dateOfBirth,
+    adultVerified,
     createdAt: row.created_at,
     savedListingIds: Array.isArray(row.saved_listing_ids)
       ? row.saved_listing_ids
@@ -121,7 +159,7 @@ function mapProfileRow(row: ProfileRow): UserAccount {
   };
 }
 
-function mapListingRow(row: ListingRow): ArtifactListing {
+function mapListingRow(row: ListingRow, includePhone: boolean): ArtifactListing {
   const { category, customCategory } = parseStoredCategory(row.category);
 
   return {
@@ -142,7 +180,7 @@ function mapListingRow(row: ListingRow): ArtifactListing {
     sellerAboutUs: row.seller_about_us ?? undefined,
     sellerSocials: row.seller_socials ?? undefined,
     contactPerson: row.contact_person ?? undefined,
-    contactPhone: row.contact_phone ?? undefined,
+    contactPhone: includePhone ? row.contact_phone ?? undefined : undefined,
     proofDetails: row.proof_details ?? undefined,
     imageUrl: row.image_url,
     summary: row.summary,
@@ -202,7 +240,7 @@ async function ensureProfileRow(
     .maybeSingle();
 
   if (existingRow) {
-    return mapProfileRow(existingRow as ProfileRow);
+    return mapProfileRow(existingRow as ProfileRow, authUser);
   }
 
   const normalizedEmail = (authUser.email || "").trim().toLowerCase();
@@ -262,7 +300,7 @@ async function ensureProfileRow(
     throw new Error(insertError?.message || "Could not create user profile.");
   }
 
-  return mapProfileRow(savedRow as ProfileRow);
+  return mapProfileRow(savedRow as ProfileRow, authUser);
 }
 
 export function getSampleShowcaseListings(): ArtifactListing[] {
@@ -272,22 +310,25 @@ export function getSampleShowcaseListings(): ArtifactListing[] {
   }));
 }
 
-async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  const res = await fetch(dataUrl);
-  return res.blob();
-}
-
 export async function signUpWithSupabase(input: {
   fullName: string;
   email: string;
   password: string;
   city: string;
+  dateOfBirth: string;
   phone?: string;
   address?: string;
 }): Promise<SignUpResult> {
   const supabase = getSupabaseClient();
   if (!supabase) {
     throw new Error("Supabase is not configured.");
+  }
+
+  const age = calculateAgeFromDob(input.dateOfBirth);
+  if (age === null || age < 18) {
+    throw new Error(
+      "You must be at least 18 years old to register on VirasatVerdict."
+    );
   }
 
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -301,6 +342,9 @@ export async function signUpWithSupabase(input: {
         city: input.city || "Raipur",
         phone: input.phone?.trim() || "",
         address: input.address?.trim() || "",
+        date_of_birth: input.dateOfBirth,
+        adult_verified: true,
+        adult_verified_at: new Date().toISOString(),
       },
     },
   });
@@ -335,6 +379,37 @@ export async function signUpWithSupabase(input: {
     status: "signed_in",
     user,
   };
+}
+
+export async function completeAdultVerificationSupabase(
+  dateOfBirth: string
+): Promise<UserAccount> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const age = calculateAgeFromDob(dateOfBirth);
+  if (age === null || age < 18) {
+    throw new Error(
+      "Access denied: You must be at least 18 years old to use VirasatVerdict AI tools, list items, or contact sellers."
+    );
+  }
+
+  const { data, error } = await supabase.auth.updateUser({
+    data: {
+      date_of_birth: dateOfBirth,
+      adult_verified: true,
+      adult_verified_at: new Date().toISOString(),
+    },
+  });
+
+  if (error || !data.user) {
+    throw new Error(error?.message || "Could not save 18+ verification.");
+  }
+
+  await supabase.auth.refreshSession();
+  return ensureProfileRow(supabase, data.user);
 }
 
 export async function resendConfirmationEmailSupabase(
@@ -445,6 +520,11 @@ export async function fetchLiveListingsFromSupabase(): Promise<
   const supabase = getSupabaseClient();
   if (!supabase) return samples;
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const includePhone = Boolean(session?.user);
+
   const { data, error } = await supabase
     .from("listings")
     .select("*")
@@ -455,108 +535,61 @@ export async function fetchLiveListingsFromSupabase(): Promise<
     return samples;
   }
 
-  const liveListings = (data as ListingRow[]).map(mapListingRow);
+  const liveListings = (data as ListingRow[]).map((row) =>
+    mapListingRow(row, includePhone)
+  );
   const liveIds = new Set(liveListings.map((item) => item.id));
   const nonDuplicateSamples = samples.filter((s) => !liveIds.has(s.id));
 
   return [...liveListings, ...nonDuplicateSamples];
 }
 
-export async function uploadListingImageToSupabase(
-  imageDataUrl: string,
-  userId: string,
-  listingId: string
-): Promise<string> {
-  const supabase = getSupabaseClient();
-  if (!supabase || !imageDataUrl.startsWith("data:image/")) {
-    return imageDataUrl;
-  }
-
-  try {
-    const blob = await dataUrlToBlob(imageDataUrl);
-    const ext = blob.type.includes("png")
-      ? "png"
-      : blob.type.includes("webp")
-        ? "webp"
-        : "jpg";
-    const filePath = `${userId}/${listingId}.${ext}`;
-
-    const { error } = await supabase.storage
-      .from("lot-images")
-      .upload(filePath, blob, {
-        contentType: blob.type || "image/jpeg",
-        upsert: false,
-      });
-
-    if (error) {
-      console.error("[VirasatSupabase] Image upload failed:", error.message);
-      return imageDataUrl;
-    }
-
-    const { data } = supabase.storage.from("lot-images").getPublicUrl(filePath);
-    return data.publicUrl || imageDataUrl;
-  } catch (err) {
-    console.error("[VirasatSupabase] Image upload error:", err);
-    return imageDataUrl;
-  }
-}
-
 export async function insertListingToSupabase(
   listing: ArtifactListing,
-  userId: string
+  _userId: string
 ): Promise<ArtifactListing> {
-  const supabase = getSupabaseClient();
-  if (!supabase) return listing;
-
-  const uploadedUrl = await uploadListingImageToSupabase(
-    listing.imageUrl,
-    userId,
-    listing.id
-  );
-
-  const rowPayload = {
-    id: listing.id,
-    title: listing.title,
-    category: encodeStoredCategory(listing.category, listing.customCategory),
-    era: listing.era,
-    material: listing.material,
-    asking_price_inr: listing.askingPriceINR,
-    estimated_value_inr: listing.estimatedValueINR,
-    confidence_score: listing.confidenceScore,
-    city: listing.city,
-    seller_name: listing.sellerName,
-    seller_id: userId,
-    seller_verified: true,
-    seller_shop_name: listing.sellerShopName ?? null,
-    seller_about_us: listing.sellerAboutUs ?? null,
-    seller_socials: listing.sellerSocials ?? null,
-    contact_person: listing.contactPerson ?? null,
-    contact_phone: listing.contactPhone ?? null,
-    proof_details: listing.proofDetails ?? null,
-    image_url: uploadedUrl,
-    summary: listing.summary,
-    provenance_note: listing.provenanceNote,
-    has_certificate: listing.hasCertificate,
-    certificate_name: listing.certificateName ?? null,
-    requires_physical_lab_check: listing.requiresPhysicalLabCheck,
-    recommended_verification_center: listing.recommendedVerificationCenter,
-    possible_antiquity_over_100_years: listing.possibleAntiquityOver100Years,
-    museum_opt_in: listing.museumOptIn,
-    curator_requested: Boolean(listing.curatorRequested),
-    deal_state: listing.dealState,
-  };
-
-  const { data, error } = await supabase
-    .from("listings")
-    .insert(rowPayload)
-    .select("*")
-    .single();
-
-  if (error || !data) {
-    throw new Error(error?.message || "Could not publish listing to database.");
+  const token = await getSupabaseAccessToken();
+  if (!token) {
+    throw new Error("Please sign in with a verified 18+ account to publish.");
   }
 
-  return mapListingRow(data as ListingRow);
+  if (!listing.appraisalToken) {
+    throw new Error(
+      "Seller AI verification signature is missing. Please run the Seller AI Check again."
+    );
+  }
+
+  const res = await fetch("/api/listings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      appraisalToken: listing.appraisalToken,
+      title: listing.title,
+      summary: listing.summary,
+      provenanceNote: listing.provenanceNote,
+      askingPriceINR: listing.askingPriceINR,
+      city: listing.city,
+      imageDataUrl: listing.imageUrl,
+      contactPerson: listing.contactPerson,
+      contactPhone: listing.contactPhone,
+      proofDetails: listing.proofDetails,
+      hasCertificate: listing.hasCertificate,
+      certificateName: listing.certificateName,
+      museumOptIn: listing.museumOptIn,
+    }),
+  });
+
+  const payload = await res.json();
+  if (!res.ok || !payload.listing) {
+    throw new Error(
+      payload.error || "Could not publish listing through secure server."
+    );
+  }
+
+  return payload.listing as ArtifactListing;
 }
 
 export async function deleteListingFromSupabase(

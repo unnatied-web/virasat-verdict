@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BadgeCheck,
   BarChart3,
@@ -20,6 +20,11 @@ import {
 import { CITY_NAMES } from "@/data/indianCities";
 import { formatINR } from "@/lib/format";
 import { compressImageFile } from "@/lib/imageUtils";
+import {
+  calculateAgeFromDob,
+  completeAdultVerificationSupabase,
+  getSupabaseAccessToken,
+} from "@/lib/supabaseData";
 import {
   ArtifactCategory,
   ArtifactListing,
@@ -45,6 +50,7 @@ interface SellerAtelierViewProps {
   onPublishListing: (listing: ArtifactListing) => Promise<void> | void;
   onDeleteListing: (listingId: string) => void;
   onOpenListing: (listing: ArtifactListing, tab: "dossier" | "messages") => void;
+  onAdultVerified?: (user: UserAccount) => void;
 }
 
 const CATEGORIES: ArtifactCategory[] = [
@@ -74,9 +80,28 @@ export function SellerAtelierView({
   onPublishListing,
   onDeleteListing,
   onOpenListing,
+  onAdultVerified,
 }: SellerAtelierViewProps) {
   const existingProfile = currentUser.sellerProfile;
   const [activeTab, setActiveTab] = useState<AtelierTab>("upload");
+
+  // One-time 18+ verification for existing accounts
+  const [localAdultVerified, setLocalAdultVerified] = useState(
+    Boolean(currentUser.adultVerified)
+  );
+  const [gateDob, setGateDob] = useState("");
+  const [gateCheck18, setGateCheck18] = useState(false);
+  const [gateCheckTerms, setGateCheckTerms] = useState(false);
+  const [gateSaving, setGateSaving] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLocalAdultVerified(Boolean(currentUser.adultVerified));
+  }, [currentUser.adultVerified]);
+
+  const isVerifiedAdult = Boolean(
+    currentUser.adultVerified || localAdultVerified
+  );
 
   // Tab 1: Optional Shop / Artist / Social Profile
   const [shopName, setShopName] = useState(existingProfile?.shopName ?? "");
@@ -130,6 +155,34 @@ export function SellerAtelierView({
   // Tab 3: Delete Confirmation
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
+  const handleConfirm18Plus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateError(null);
+    const age = calculateAgeFromDob(gateDob);
+    if (age === null || age < 18) {
+      setGateError(
+        "18+ Adults Only: Users under 18 cannot list items or run Seller AI."
+      );
+      return;
+    }
+    if (!gateCheck18 || !gateCheckTerms) {
+      setGateError("Please tick both confirmation boxes.");
+      return;
+    }
+    setGateSaving(true);
+    try {
+      const updated = await completeAdultVerificationSupabase(gateDob);
+      setLocalAdultVerified(true);
+      onAdultVerified?.(updated);
+    } catch (err) {
+      setGateError(
+        err instanceof Error ? err.message : "Could not save 18+ status."
+      );
+    } finally {
+      setGateSaving(false);
+    }
+  };
+
   const handleSaveShopProfile = (e: React.FormEvent) => {
     e.preventDefault();
     setProfileNotice(null);
@@ -176,6 +229,13 @@ export function SellerAtelierView({
   };
 
   const handleRunAppraisal = async () => {
+    if (!isVerifiedAdult) {
+      setAppraisalError(
+        "Complete the one-time 18+ Adult Verification box at the top first."
+      );
+      return;
+    }
+
     if (!imageBase64) {
       setAppraisalError("Please upload an heirloom or artwork photograph first.");
       return;
@@ -195,6 +255,11 @@ export function SellerAtelierView({
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 45000);
     try {
+      const token = await getSupabaseAccessToken();
+      if (!token) {
+        throw new Error("Please sign in again to use Seller AI.");
+      }
+
       const combinedNotes =
         claimedCategory === "Other"
           ? `Custom craft type: ${trimmedCustom}.${
@@ -204,7 +269,10 @@ export function SellerAtelierView({
 
       const res = await fetch("/api/seller-agent", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           imageBase64,
@@ -236,7 +304,7 @@ export function SellerAtelierView({
       setAskingPrice(String(midpoint));
       setProvenanceNote(
         sellerNotes.trim() ||
-          `Private collection piece located in ${city}; available for direct collector enquiry.`
+          `Private collection piece located in ${city}; available for direct 18+ collector enquiry.`
       );
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -265,6 +333,9 @@ export function SellerAtelierView({
     setPolishError(null);
     setPolishProvider(null);
     try {
+      const token = await getSupabaseAccessToken();
+      if (!token) throw new Error("Please sign in again to polish copy.");
+
       const resolvedCategoryLabel =
         claimedCategory === "Other"
           ? customCategory.trim() || "Other Indian Craft"
@@ -272,7 +343,10 @@ export function SellerAtelierView({
 
       const res = await fetch("/api/seller-polish", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           title: draftTitle,
           category: resolvedCategoryLabel,
@@ -348,7 +422,7 @@ export function SellerAtelierView({
         summary: draftDescription.trim() || appraisal.listingSummary,
         provenanceNote:
           provenanceNote.trim() ||
-          "Listed on VirasatVerdict for direct off-platform collector enquiry.",
+          "Listed on VirasatVerdict for direct 18+ off-platform collector enquiry.",
         hasCertificate: Boolean(certificateName),
         certificateName: certificateName || undefined,
         requiresPhysicalLabCheck: appraisal.requiresPhysicalLabCheck,
@@ -357,6 +431,7 @@ export function SellerAtelierView({
         museumOptIn,
         dealState: "LISTED",
         isSample: false,
+        appraisalToken: appraisal.appraisalToken,
         createdAt: new Date().toISOString(),
       };
 
@@ -376,8 +451,8 @@ export function SellerAtelierView({
   const incomingMessages = allMessages.filter(
     (m) => myListingIds.has(m.listingId) && m.senderId !== currentUser.id
   );
-  const exhibitionRequestedListings = myListings.filter(
-    (l) => Boolean(l.curatorRequested)
+  const exhibitionRequestedListings = myListings.filter((l) =>
+    Boolean(l.curatorRequested)
   );
   const exhibitionMessages = incomingMessages.filter((m) =>
     /(exhibition|museum|curator|auction|showcase)/i.test(m.text)
@@ -397,48 +472,119 @@ export function SellerAtelierView({
   );
 
   return (
-    <div className="bg-[#FAF7F2] py-16">
-      <div className="mx-auto max-w-6xl px-6 lg:px-12">
+    <div className="bg-[#FAF7F2] py-10 sm:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-12">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="font-script text-5xl leading-none text-[#6B141E]">
+          <p className="font-script text-4xl leading-none text-[#6B141E] sm:text-5xl">
             Seller Atelier
           </p>
-          <p className="mt-2 text-[10px] tracking-[0.28em] uppercase text-[#7A7269]">
-            WELCOME, {currentUser.fullName} · REGISTERED EMAIL CONSIGNOR
+          <p className="mt-2 text-[10px] tracking-[0.22em] uppercase text-[#7A7269]">
+            WELCOME, {currentUser.fullName} ·{" "}
+            {isVerifiedAdult ? "18+ VERIFIED CONSIGNOR" : "18+ CHECK PENDING"}
           </p>
         </div>
 
-        <div className="mt-10 flex flex-wrap justify-center gap-3 border-b border-[#E6DDD0] pb-6">
+        {/* One-Time 18+ Verification Card for Existing Accounts */}
+        {!isVerifiedAdult && (
+          <form
+            onSubmit={handleConfirm18Plus}
+            className="mx-auto mt-6 max-w-3xl border border-[#6B141E]/45 bg-[#FDF7F7] p-5 sm:p-6"
+          >
+            <p className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.22em] uppercase text-[#6B141E]">
+              <ShieldAlert className="h-4 w-4" strokeWidth={1.5} />
+              <span>ONE-TIME 18+ ADULT VERIFICATION REQUIRED</span>
+            </p>
+            <p className="mt-1.5 text-xs text-[#3A3530]">
+              To protect artisans and prevent underage enquiries, confirm your
+              Date of Birth once to unlock Seller AI and tamper-proof
+              publishing.
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+              <div>
+                <label className="block text-[9px] tracking-[0.2em] uppercase text-[#6B141E]">
+                  DATE OF BIRTH *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={gateDob}
+                  onChange={(e) => setGateDob(e.target.value)}
+                  className="mt-1 w-full border border-[#9C7A42]/60 bg-white px-3 py-2 text-base text-[#14110F] sm:text-xs"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="flex cursor-pointer items-start gap-2 text-[11px] text-[#3A3530]">
+                  <input
+                    type="checkbox"
+                    checked={gateCheck18}
+                    onChange={(e) => setGateCheck18(e.target.checked)}
+                    className="mt-0.5 accent-[#6B141E]"
+                  />
+                  <span>
+                    I confirm I am 18+ years old and legally able to list items
+                    I own.
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2 text-[11px] text-[#3A3530]">
+                  <input
+                    type="checkbox"
+                    checked={gateCheckTerms}
+                    onChange={(e) => setGateCheckTerms(e.target.checked)}
+                    className="mt-0.5 accent-[#6B141E]"
+                  />
+                  <span>
+                    I understand VirasatVerdict handles zero payments/escrow and
+                    all deals happen off-platform.
+                  </span>
+                </label>
+              </div>
+            </div>
+            {gateError && (
+              <p className="mt-2 text-xs font-medium text-[#6B141E]">
+                {gateError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={gateSaving}
+              className="mt-4 w-full cursor-pointer bg-[#6B141E] px-6 py-2.5 text-[10px] tracking-[0.22em] uppercase text-white hover:bg-[#520F17] disabled:opacity-60 sm:w-auto"
+            >
+              {gateSaving ? "SAVING..." : "CONFIRM 18+ & UNLOCK ATELIER"}
+            </button>
+          </form>
+        )}
+
+        <div className="mt-8 grid grid-cols-1 gap-2 border-b border-[#E6DDD0] pb-5 sm:flex sm:flex-wrap sm:justify-center sm:gap-3 sm:pb-6">
           <button
             type="button"
             onClick={() => setActiveTab("upload")}
-            className={`flex cursor-pointer items-center gap-2 border px-5 py-2.5 text-[10px] tracking-[0.22em] uppercase transition-colors ${
+            className={`flex cursor-pointer items-center justify-center gap-2 border px-4 py-2.5 text-[10px] tracking-[0.2em] uppercase transition-colors ${
               activeTab === "upload"
                 ? "border-[#6B141E] bg-[#6B141E] text-white"
                 : "border-[#D8CFC2] bg-white text-[#14110F] hover:border-[#6B141E]"
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>01 · UPLOAD &amp; AI POLISHER</span>
+            <span>01 · UPLOAD &amp; AI CHECK</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("profile")}
-            className={`flex cursor-pointer items-center gap-2 border px-5 py-2.5 text-[10px] tracking-[0.22em] uppercase transition-colors ${
+            className={`flex cursor-pointer items-center justify-center gap-2 border px-4 py-2.5 text-[10px] tracking-[0.2em] uppercase transition-colors ${
               activeTab === "profile"
                 ? "border-[#6B141E] bg-[#6B141E] text-white"
                 : "border-[#D8CFC2] bg-white text-[#14110F] hover:border-[#6B141E]"
             }`}
           >
             <Store className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>02 · SHOP &amp; SOCIALS (OPTIONAL)</span>
+            <span>02 · SHOP &amp; SOCIALS</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("insights")}
-            className={`flex cursor-pointer items-center gap-2 border px-5 py-2.5 text-[10px] tracking-[0.22em] uppercase transition-colors ${
+            className={`flex cursor-pointer items-center justify-center gap-2 border px-4 py-2.5 text-[10px] tracking-[0.2em] uppercase transition-colors ${
               activeTab === "insights"
                 ? "border-[#6B141E] bg-[#6B141E] text-white"
                 : "border-[#D8CFC2] bg-white text-[#14110F] hover:border-[#6B141E]"
@@ -446,7 +592,7 @@ export function SellerAtelierView({
           >
             <BarChart3 className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>
-              03 · MY LOTS &amp; INSIGHTS ({myListings.length})
+              03 · MY LOTS ({myListings.length})
               {exhibitionRequestedListings.length > 0
                 ? ` · ${exhibitionRequestedListings.length} REQ`
                 : ""}
@@ -457,37 +603,33 @@ export function SellerAtelierView({
         {activeTab === "profile" && (
           <form
             onSubmit={handleSaveShopProfile}
-            className="mx-auto mt-10 max-w-3xl border border-[#E6DDD0] bg-white p-7 sm:p-9"
+            className="mx-auto mt-8 max-w-3xl border border-[#E6DDD0] bg-white p-5 sm:mt-10 sm:p-9"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Store className="h-4 w-4 text-[#9C7A42]" strokeWidth={1.5} />
-                <h2 className="text-[11px] font-medium tracking-[0.24em] uppercase text-[#14110F]">
+                <h2 className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#14110F]">
                   ARTIST, GALLERY &amp; SOCIAL PROFILE (OPTIONAL)
                 </h2>
               </div>
-              <span className="flex items-center gap-1 border border-[#2D5A3D]/40 bg-[#F2F7F4] px-2.5 py-1 text-[9px] tracking-[0.2em] uppercase text-[#2D5A3D]">
+              <span className="flex items-center gap-1 border border-[#2D5A3D]/40 bg-[#F2F7F4] px-2.5 py-1 text-[9px] tracking-[0.18em] uppercase text-[#2D5A3D]">
                 <BadgeCheck className="h-3.5 w-3.5" />
-                EMAIL REGISTERED
+                {isVerifiedAdult ? "18+ VERIFIED" : "EMAIL REGISTERED"}
               </span>
             </div>
 
-            <p className="mt-2 text-xs leading-relaxed text-[#7A7269]">
-              Add your studio story or Instagram/website links so collectors can
-              verify your work and connect outside the platform. No government
-              ID documents are required.
-            </p>
-
-            <div className="mt-6 grid grid-cols-1 gap-4 bg-[#FAF7F2] p-4 text-xs sm:grid-cols-2">
+            <div className="mt-5 grid grid-cols-1 gap-4 bg-[#FAF7F2] p-4 text-xs sm:grid-cols-2">
               <div>
                 <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
                   REGISTERED EMAIL
                 </p>
-                <p className="mt-1 text-[#14110F]">{currentUser.email}</p>
+                <p className="mt-1 break-all text-[#14110F]">
+                  {currentUser.email}
+                </p>
               </div>
               <div>
                 <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
-                  OPTIONAL PHONE ON FILE
+                  OPTIONAL WORK PHONE
                 </p>
                 <p className="mt-1 text-[#14110F]">
                   {currentUser.phone || "Not shared (private)"}
@@ -495,7 +637,7 @@ export function SellerAtelierView({
               </div>
             </div>
 
-            <div className="mt-6 space-y-4">
+            <div className="mt-5 space-y-4">
               <div>
                 <label className="block text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
                   SHOP / GALLERY / ARTIST NAME
@@ -505,7 +647,7 @@ export function SellerAtelierView({
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
                   placeholder="e.g. House of Deshmukh Antiquities"
-                  className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                  className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                 />
               </div>
 
@@ -517,8 +659,8 @@ export function SellerAtelierView({
                   rows={3}
                   value={aboutUs}
                   onChange={(e) => setAboutUs(e.target.value)}
-                  placeholder="Share your family collection history, specialty craft regions, or exhibition record..."
-                  className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                  placeholder="Share your studio history, craft regions, or exhibition record..."
+                  className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                 />
               </div>
 
@@ -532,7 +674,7 @@ export function SellerAtelierView({
                     value={instagram}
                     onChange={(e) => setInstagram(e.target.value)}
                     placeholder="instagram.com/yourhouse"
-                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                   />
                 </div>
                 <div>
@@ -544,7 +686,7 @@ export function SellerAtelierView({
                     value={youtube}
                     onChange={(e) => setYoutube(e.target.value)}
                     placeholder="youtube.com/@yourhouse"
-                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                   />
                 </div>
                 <div>
@@ -556,7 +698,7 @@ export function SellerAtelierView({
                     value={facebook}
                     onChange={(e) => setFacebook(e.target.value)}
                     placeholder="facebook.com/yourhouse"
-                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                   />
                 </div>
                 <div>
@@ -568,7 +710,7 @@ export function SellerAtelierView({
                     value={website}
                     onChange={(e) => setWebsite(e.target.value)}
                     placeholder="yourcollection.in"
-                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                    className="mt-1.5 w-full border border-[#D8CFC2] px-3.5 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                   />
                 </div>
               </div>
@@ -581,7 +723,7 @@ export function SellerAtelierView({
 
               <button
                 type="submit"
-                className="mt-2 w-full cursor-pointer bg-[#6B141E] py-3.5 text-[11px] tracking-[0.24em] uppercase text-white transition-colors hover:bg-[#520F17]"
+                className="mt-2 w-full cursor-pointer bg-[#6B141E] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#520F17]"
               >
                 SAVE SHOP &amp; SOCIAL PROFILE
               </button>
@@ -590,30 +732,30 @@ export function SellerAtelierView({
         )}
 
         {activeTab === "upload" && (
-          <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
-            <div className="border border-[#E6DDD0] bg-white p-7 sm:p-9 lg:col-span-5">
-              <h2 className="text-[11px] font-medium tracking-[0.24em] uppercase text-[#14110F]">
-                01 · ARTIFACT PHOTO &amp; AI VERIFICATION
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:mt-10 sm:gap-8 lg:grid-cols-12">
+            <div className="border border-[#E6DDD0] bg-white p-5 sm:p-9 lg:col-span-5">
+              <h2 className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#14110F]">
+                01 · ARTIFACT PHOTO &amp; STRICT AI CHECK
               </h2>
 
-              <label className="mt-5 flex cursor-pointer flex-col items-center justify-center border border-dashed border-[#9C7A42]/60 bg-[#FAF7F2] p-6 text-center transition-colors hover:border-[#6B141E]">
+              <label className="mt-4 flex cursor-pointer flex-col items-center justify-center border border-dashed border-[#9C7A42]/60 bg-[#FAF7F2] p-5 text-center transition-colors hover:border-[#6B141E] sm:mt-5 sm:p-6">
                 {imageDataUrl ? (
                   <img
                     src={imageDataUrl}
                     alt="Uploaded heirloom preview"
-                    className="max-h-72 w-auto object-contain"
+                    className="max-h-64 w-auto object-contain sm:max-h-72"
                   />
                 ) : (
-                  <div className="py-10">
+                  <div className="py-8 sm:py-10">
                     <Upload
                       className="mx-auto h-7 w-7 text-[#9C7A42]"
                       strokeWidth={1.3}
                     />
-                    <p className="mt-3 text-[11px] tracking-[0.2em] uppercase text-[#14110F]">
+                    <p className="mt-3 text-[11px] tracking-[0.18em] uppercase text-[#14110F]">
                       UPLOAD HEIRLOOM OR ART PHOTOGRAPH
                     </p>
                     <p className="mt-1 text-xs text-[#7A7269]">
-                      Auto-compressed &amp; verified by AI against your notes
+                      Signed &amp; verified by server-side Seller AI
                     </p>
                   </div>
                 )}
@@ -638,7 +780,7 @@ export function SellerAtelierView({
                       setAppraisalError(null);
                       if (next !== "Other") setCustomCategory("");
                     }}
-                    className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                    className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                   >
                     {CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -650,12 +792,12 @@ export function SellerAtelierView({
 
                 <div>
                   <label className="block text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
-                    CITY
+                    CITY (CITY-LEVEL ONLY)
                   </label>
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                    className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                   >
                     {CITY_NAMES.map((c) => (
                       <option key={c} value={c}>
@@ -675,8 +817,8 @@ export function SellerAtelierView({
                     type="text"
                     value={customCategory}
                     onChange={(e) => setCustomCategory(e.target.value)}
-                    placeholder="e.g. Stone Idol, Wood Carving, Terracotta, Brassware, Folk Painting..."
-                    className="mt-1.5 w-full border border-[#9C7A42]/60 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:bg-white focus:outline-none"
+                    placeholder="e.g. Stone Idol, Wood Carving, Terracotta..."
+                    className="mt-1.5 w-full border border-[#9C7A42]/60 bg-[#FAF7F2] px-3.5 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:bg-white focus:outline-none sm:text-xs"
                   />
                 </div>
               )}
@@ -690,7 +832,7 @@ export function SellerAtelierView({
                   value={sellerNotes}
                   onChange={(e) => setSellerNotes(e.target.value)}
                   placeholder="e.g. Carved black granite Ganesh idol, family heirloom, 1960s, hand-chiseled base..."
-                  className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                  className="mt-1.5 w-full border border-[#D8CFC2] bg-white px-3.5 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                 />
               </div>
 
@@ -704,7 +846,7 @@ export function SellerAtelierView({
                 type="button"
                 onClick={handleRunAppraisal}
                 disabled={appraising || !imageBase64}
-                className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 bg-[#14110F] py-3.5 text-[11px] tracking-[0.24em] uppercase text-white transition-colors hover:bg-[#6B141E] disabled:opacity-50"
+                className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 bg-[#14110F] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#6B141E] disabled:opacity-50"
               >
                 <Sparkles className="h-4 w-4" strokeWidth={1.5} />
                 <span>
@@ -715,13 +857,13 @@ export function SellerAtelierView({
               </button>
             </div>
 
-            <div className="border border-[#E6DDD0] bg-white p-7 sm:p-9 lg:col-span-7">
-              <h2 className="text-[11px] font-medium tracking-[0.24em] uppercase text-[#14110F]">
+            <div className="border border-[#E6DDD0] bg-white p-5 sm:p-9 lg:col-span-7">
+              <h2 className="text-[11px] font-medium tracking-[0.22em] uppercase text-[#14110F]">
                 02 · AI DESCRIPTION POLISHER, PROOF &amp; PUBLISH
               </h2>
 
               {!appraisal ? (
-                <div className="flex h-[440px] flex-col items-center justify-center text-center">
+                <div className="flex min-h-[280px] flex-col items-center justify-center py-8 text-center sm:h-[440px]">
                   <div className="mb-4 flex h-10 w-10 rotate-45 items-center justify-center border border-[#9C7A42]/45">
                     <span className="-rotate-45 font-serif text-sm text-[#9C7A42]">
                       VV
@@ -731,9 +873,9 @@ export function SellerAtelierView({
                     Awaiting artifact photograph
                   </p>
                   <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#7A7269]">
-                    Our AI checks that your photo matches your craft description,
-                    polishes museum-grade English copy, and publishes your piece
-                    to the live gallery.
+                    Seller AI checks image-description match, issues a
+                    tamper-proof server signature, and lets you publish to the
+                    live vault.
                   </p>
                 </div>
               ) : (
@@ -746,14 +888,14 @@ export function SellerAtelierView({
                       </div>
                       <p className="mt-2 leading-relaxed">
                         {appraisal.mismatchReason ||
-                          "The uploaded photograph does not match a genuine craft/heritage item or conflicts with your selected category and notes. Please upload an accurate photograph and re-run appraisal."}
+                          "The uploaded photograph does not match a genuine craft item or conflicts with your selected category and notes."}
                       </p>
                     </div>
                   )}
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="bg-[#FAF7F2] p-3.5">
-                      <p className="text-[9px] tracking-[0.22em] uppercase text-[#7A7269]">
+                      <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
                         AI REFERENCE RANGE ({appraisal.confidenceScore}% CONF.)
                       </p>
                       <p className="mt-1 text-base font-medium text-[#14110F]">
@@ -762,7 +904,7 @@ export function SellerAtelierView({
                       </p>
                     </div>
                     <div className="bg-[#FAF7F2] p-3.5">
-                      <p className="text-[9px] tracking-[0.22em] uppercase text-[#7A7269]">
+                      <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
                         ERA &amp; MATERIAL
                       </p>
                       <p className="mt-1 text-xs text-[#14110F]">
@@ -774,7 +916,7 @@ export function SellerAtelierView({
 
                   <div className="space-y-3 border border-[#9C7A42]/35 bg-[#FAF7F2] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.22em] uppercase text-[#6B141E]">
+                      <span className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.2em] uppercase text-[#6B141E]">
                         <Wand2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         <span>SELLER AI ENGLISH POLISHER</span>
                       </span>
@@ -807,13 +949,13 @@ export function SellerAtelierView({
 
                     <div>
                       <label className="block text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
-                        DESCRIPTION (WRITE ROUGH NOTES &amp; CLICK POLISH)
+                        DESCRIPTION
                       </label>
                       <textarea
                         rows={3}
                         value={draftDescription}
                         onChange={(e) => setDraftDescription(e.target.value)}
-                        className="mt-1 w-full border border-[#D8CFC2] bg-white px-3 py-2 text-xs leading-relaxed text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                        className="mt-1 w-full border border-[#D8CFC2] bg-white px-3 py-2 text-base leading-relaxed text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                       />
                     </div>
 
@@ -825,7 +967,7 @@ export function SellerAtelierView({
                         rows={2}
                         value={provenanceNote}
                         onChange={(e) => setProvenanceNote(e.target.value)}
-                        className="mt-1 w-full border border-[#D8CFC2] bg-white px-3 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                        className="mt-1 w-full border border-[#D8CFC2] bg-white px-3 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                       />
                     </div>
 
@@ -838,7 +980,7 @@ export function SellerAtelierView({
                         type="button"
                         onClick={handlePolishWithAI}
                         disabled={polishing}
-                        className="flex cursor-pointer items-center gap-2 border border-[#6B141E] bg-white px-4 py-2 text-[10px] tracking-[0.2em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white disabled:opacity-50"
+                        className="flex cursor-pointer items-center gap-2 border border-[#6B141E] bg-white px-4 py-2 text-[10px] tracking-[0.18em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white disabled:opacity-50"
                       >
                         <Wand2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         <span>
@@ -848,7 +990,7 @@ export function SellerAtelierView({
                         </span>
                       </button>
                       {polishProvider && (
-                        <span className="text-[9px] tracking-[0.18em] uppercase text-[#7A7269]">
+                        <span className="text-[9px] tracking-[0.16em] uppercase text-[#7A7269]">
                           Refined via {polishProvider}
                         </span>
                       )}
@@ -871,19 +1013,6 @@ export function SellerAtelierView({
                     </div>
                   )}
 
-                  {appraisal.possibleAntiquityOver100Years && (
-                    <div className="flex items-start gap-2 border border-[#9C7A42]/45 bg-[#FAF7F2] p-3 text-xs text-[#14110F]">
-                      <Landmark
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#9C7A42]"
-                        strokeWidth={1.5}
-                      />
-                      <span>
-                        Flagged as potential 100+ year antiquity under the
-                        Antiquities and Art Treasures Act (1972).
-                      </span>
-                    </div>
-                  )}
-
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="block text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
@@ -894,7 +1023,7 @@ export function SellerAtelierView({
                         min={500}
                         value={askingPrice}
                         onChange={(e) => setAskingPrice(e.target.value)}
-                        className="mt-1 w-full border border-[#D8CFC2] px-3 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                        className="mt-1 w-full border border-[#D8CFC2] px-3 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                       />
                     </div>
 
@@ -925,32 +1054,32 @@ export function SellerAtelierView({
                         value={proofDetails}
                         onChange={(e) => setProofDetails(e.target.value)}
                         placeholder="e.g. 1962 jeweller ledger, estate receipt"
-                        className="mt-1 w-full border border-[#D8CFC2] px-3 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                        className="mt-1 w-full border border-[#D8CFC2] px-3 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
+                        <label className="block text-[10px] tracking-[0.18em] uppercase text-[#7A7269]">
                           CONTACT NAME
                         </label>
                         <input
                           type="text"
                           value={contactPerson}
                           onChange={(e) => setContactPerson(e.target.value)}
-                          className="mt-1 w-full border border-[#D8CFC2] px-2.5 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                          className="mt-1 w-full border border-[#D8CFC2] px-2.5 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
-                          PHONE (OPT.)
+                        <label className="block text-[10px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          WORK PHONE (OPT.)
                         </label>
                         <input
                           type="tel"
                           value={contactPhone}
                           onChange={(e) => setContactPhone(e.target.value)}
                           placeholder="Optional"
-                          className="mt-1 w-full border border-[#D8CFC2] px-2.5 py-2 text-xs text-[#14110F] focus:border-[#6B141E] focus:outline-none"
+                          className="mt-1 w-full border border-[#D8CFC2] px-2.5 py-2 text-base text-[#14110F] focus:border-[#6B141E] focus:outline-none sm:text-xs"
                         />
                       </div>
                     </div>
@@ -964,12 +1093,12 @@ export function SellerAtelierView({
                       className="mt-0.5 accent-[#6B141E]"
                     />
                     <span>
-                      <strong className="block text-[10px] tracking-[0.2em] uppercase text-[#14110F]">
+                      <strong className="block text-[10px] tracking-[0.18em] uppercase text-[#14110F]">
                         OPT-IN FOR EXHIBITION &amp; MUSEUM ARCHIVE
                       </strong>
                       <span className="text-[#7A7269]">
-                        Strictly voluntary. Allows curators and exhibition hosts
-                        to enquire about showcasing this piece.
+                        Voluntary. Lets curators and exhibition hosts request
+                        showcase consideration.
                       </span>
                     </span>
                   </label>
@@ -980,22 +1109,16 @@ export function SellerAtelierView({
                     </div>
                   )}
 
-                  <p className="text-[10px] leading-relaxed text-[#7A7269]">
-                    VirasatVerdict connects collectors and sellers only—any
-                    sale, pricing, meetup, or exhibition arrangement happens
-                    independently outside this website.
-                  </p>
-
                   <button
                     type="button"
                     onClick={handlePublish}
                     disabled={isRejectedByGatekeeper || publishing}
-                    className="flex w-full cursor-pointer items-center justify-center gap-2 bg-[#6B141E] py-3.5 text-[11px] tracking-[0.24em] uppercase text-white transition-colors hover:bg-[#520F17] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex w-full cursor-pointer items-center justify-center gap-2 bg-[#6B141E] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#520F17] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
                     <span>
                       {publishing
-                        ? "PUBLISHING TO LIVE VAULT..."
+                        ? "PUBLISHING SECURELY..."
                         : isRejectedByGatekeeper
                           ? "FIX IMAGE / DETAILS TO PUBLISH"
                           : "PUBLISH LOT TO LIVE GALLERY"}
@@ -1008,64 +1131,62 @@ export function SellerAtelierView({
         )}
 
         {activeTab === "insights" && (
-          <div className="mt-10 space-y-10">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-              <div className="border border-[#E6DDD0] bg-white p-6 text-center">
-                <p className="text-[9px] tracking-[0.24em] uppercase text-[#7A7269]">
-                  TOTAL IMPRESSIONS
+          <div className="mt-8 space-y-8 sm:mt-10 sm:space-y-10">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-4">
+              <div className="border border-[#E6DDD0] bg-white p-4 text-center sm:p-6">
+                <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
+                  IMPRESSIONS
                 </p>
-                <p className="mt-2 font-serif text-3xl text-[#14110F]">
+                <p className="mt-2 font-serif text-2xl text-[#14110F] sm:text-3xl">
                   {totalImpressions}
                 </p>
               </div>
-              <div className="border border-[#E6DDD0] bg-white p-6 text-center">
-                <p className="text-[9px] tracking-[0.24em] uppercase text-[#7A7269]">
-                  3D CARD FLIPS
+              <div className="border border-[#E6DDD0] bg-white p-4 text-center sm:p-6">
+                <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
+                  CARD FLIPS
                 </p>
-                <p className="mt-2 font-serif text-3xl text-[#14110F]">
+                <p className="mt-2 font-serif text-2xl text-[#14110F] sm:text-3xl">
                   {totalFlips}
                 </p>
               </div>
-              <div className="border border-[#E6DDD0] bg-white p-6 text-center">
-                <p className="text-[9px] tracking-[0.24em] uppercase text-[#7A7269]">
+              <div className="border border-[#E6DDD0] bg-white p-4 text-center sm:p-6">
+                <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
                   SAVES
                 </p>
-                <p className="mt-2 font-serif text-3xl text-[#6B141E]">
+                <p className="mt-2 font-serif text-2xl text-[#6B141E] sm:text-3xl">
                   {totalSaves}
                 </p>
               </div>
-              <div className="border border-[#E6DDD0] bg-white p-6 text-center">
-                <p className="text-[9px] tracking-[0.24em] uppercase text-[#7A7269]">
-                  BUYER ENQUIRIES
+              <div className="border border-[#E6DDD0] bg-white p-4 text-center sm:p-6">
+                <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
+                  ENQUIRIES
                 </p>
-                <p className="mt-2 font-serif text-3xl text-[#6B141E]">
+                <p className="mt-2 font-serif text-2xl text-[#6B141E] sm:text-3xl">
                   {incomingMessages.length}
                 </p>
               </div>
-              <div className="col-span-2 border border-[#9C7A42]/50 bg-[#FFFDF9] p-6 text-center sm:col-span-1">
-                <p className="text-[9px] tracking-[0.24em] uppercase text-[#9C7A42]">
+              <div className="col-span-2 border border-[#9C7A42]/50 bg-[#FFFDF9] p-4 text-center sm:col-span-1 sm:p-6">
+                <p className="text-[9px] tracking-[0.2em] uppercase text-[#9C7A42]">
                   EXHIBITION REQS
                 </p>
-                <p className="mt-2 font-serif text-3xl text-[#6B141E]">
+                <p className="mt-2 font-serif text-2xl text-[#6B141E] sm:text-3xl">
                   {exhibitionRequestedListings.length}
                 </p>
               </div>
             </div>
 
             {exhibitionRequestedListings.length > 0 && (
-              <div className="border border-[#9C7A42]/60 bg-white p-7">
-                <div className="flex items-center gap-2 text-[10px] font-medium tracking-[0.24em] uppercase text-[#6B141E]">
-                  <Landmark className="h-4 w-4 text-[#9C7A42]" strokeWidth={1.5} />
+              <div className="border border-[#9C7A42]/60 bg-white p-5 sm:p-7">
+                <div className="flex items-center gap-2 text-[10px] font-medium tracking-[0.22em] uppercase text-[#6B141E]">
+                  <Landmark
+                    className="h-4 w-4 text-[#9C7A42]"
+                    strokeWidth={1.5}
+                  />
                   <span>
                     EXHIBITION, MUSEUM &amp; AUCTION REQUESTS (
                     {exhibitionRequestedListings.length})
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs text-[#7A7269]">
-                  A curator or exhibition host requested showcase consideration
-                  for the lot(s) below. Open the inbox to coordinate terms
-                  directly off-platform.
-                </p>
 
                 <div className="mt-4 space-y-3">
                   {exhibitionRequestedListings.map((lot) => {
@@ -1077,37 +1198,37 @@ export function SellerAtelierView({
                         key={lot.id}
                         className="flex flex-wrap items-center justify-between gap-4 border border-[#E6DDD0] bg-[#FAF7F2] p-4"
                       >
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3">
                           <img
                             src={lot.imageUrl}
                             alt={lot.title}
                             className="h-16 w-12 shrink-0 border border-[#E6DDD0] object-cover"
                           />
                           <div>
-                            <p className="text-[9px] tracking-[0.2em] uppercase text-[#9C7A42]">
+                            <p className="text-[9px] tracking-[0.18em] uppercase text-[#9C7A42]">
                               {lot.customCategory || lot.category} · {lot.city}
                             </p>
                             <h4 className="mt-0.5 font-serif text-lg text-[#14110F]">
                               {lot.title}
                             </h4>
-                            <p className="mt-0.5 text-[10px] tracking-[0.16em] uppercase text-[#6B141E]">
+                            <p className="mt-0.5 text-[10px] tracking-[0.14em] uppercase text-[#6B141E]">
                               CURATOR / EXHIBITION REVIEW REQUESTED
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex w-full gap-2 sm:w-auto">
                           <button
                             type="button"
                             onClick={() => onOpenListing(lot, "messages")}
-                            className="cursor-pointer bg-[#6B141E] px-4 py-2 text-[9px] tracking-[0.2em] uppercase text-white hover:bg-[#520F17]"
+                            className="flex-1 cursor-pointer bg-[#6B141E] px-4 py-2 text-[9px] tracking-[0.18em] uppercase text-white sm:flex-none"
                           >
-                            OPEN INBOX ({lotMsgs.length})
+                            INBOX ({lotMsgs.length})
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenListing(lot, "dossier")}
-                            className="cursor-pointer border border-[#14110F] px-4 py-2 text-[9px] tracking-[0.2em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
+                            className="flex-1 cursor-pointer border border-[#14110F] px-4 py-2 text-[9px] tracking-[0.18em] uppercase text-[#14110F] sm:flex-none"
                           >
                             VIEW LOT
                           </button>
@@ -1120,7 +1241,7 @@ export function SellerAtelierView({
             )}
 
             {myListings.length === 0 ? (
-              <div className="border border-[#E6DDD0] bg-white py-16 text-center">
+              <div className="border border-[#E6DDD0] bg-white px-4 py-14 text-center">
                 <BarChart3
                   className="mx-auto h-8 w-8 text-[#9C7A42]/70"
                   strokeWidth={1.3}
@@ -1128,20 +1249,16 @@ export function SellerAtelierView({
                 <h3 className="mt-3 font-serif text-2xl italic text-[#14110F]">
                   No uploaded heirlooms yet.
                 </h3>
-                <p className="mt-2 text-xs text-[#7A7269]">
-                  Publish your first piece to track reach, flips, saves, Buyer
-                  AI audits, exhibition requests, and collector messages.
-                </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab("upload")}
-                  className="mt-6 cursor-pointer bg-[#14110F] px-7 py-3 text-[10px] tracking-[0.22em] uppercase text-white hover:bg-[#6B141E]"
+                  className="mt-5 cursor-pointer bg-[#14110F] px-7 py-3 text-[10px] tracking-[0.22em] uppercase text-white hover:bg-[#6B141E]"
                 >
                   UPLOAD AN HEIRLOOM
                 </button>
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 {myListings.map((item) => {
                   const stats = item.insights ?? {
                     impressions: 0,
@@ -1160,50 +1277,45 @@ export function SellerAtelierView({
                   return (
                     <div
                       key={item.id}
-                      className="grid grid-cols-1 gap-6 border border-[#E6DDD0] bg-white p-6 lg:grid-cols-12"
+                      className="grid grid-cols-1 gap-5 border border-[#E6DDD0] bg-white p-4 sm:p-6 lg:grid-cols-12"
                     >
-                      <div className="flex gap-4 lg:col-span-4">
+                      <div className="flex gap-3.5 sm:gap-4 lg:col-span-4">
                         <img
                           src={item.imageUrl}
                           alt={item.title}
-                          className="h-32 w-24 shrink-0 border border-[#EFE9DF] object-cover"
+                          className="h-28 w-20 shrink-0 border border-[#EFE9DF] object-cover sm:h-32 sm:w-24"
                         />
-                        <div className="flex flex-col justify-between">
+                        <div className="min-w-0 flex-1 flex-col justify-between">
                           <div>
-                            <p className="text-[9px] tracking-[0.22em] uppercase text-[#9C7A42]">
+                            <p className="truncate text-[9px] tracking-[0.2em] uppercase text-[#9C7A42]">
                               {item.customCategory || item.category} ·{" "}
                               {item.city}
                             </p>
-                            <h3 className="mt-1 font-serif text-xl leading-snug text-[#14110F]">
+                            <h3 className="mt-1 font-serif text-lg leading-snug text-[#14110F] sm:text-xl">
                               {item.title}
                             </h3>
                             <p className="mt-1 text-xs font-medium text-[#6B141E]">
                               {formatINR(item.askingPriceINR)}
                             </p>
-                            {item.curatorRequested ? (
-                              <span className="mt-1.5 inline-flex items-center gap-1 bg-[#6B141E] px-2 py-0.5 text-[8px] tracking-[0.18em] uppercase text-white">
+                            {item.curatorRequested && (
+                              <span className="mt-1.5 inline-flex items-center gap-1 bg-[#6B141E] px-2 py-0.5 text-[8px] tracking-[0.16em] uppercase text-white">
                                 <Landmark className="h-2.5 w-2.5" />
                                 EXHIBITION REQUESTED
                               </span>
-                            ) : item.museumOptIn ? (
-                              <span className="mt-1.5 inline-flex items-center gap-1 border border-[#9C7A42]/50 bg-[#FAF7F2] px-2 py-0.5 text-[8px] tracking-[0.18em] uppercase text-[#9C7A42]">
-                                <Landmark className="h-2.5 w-2.5" />
-                                EXHIBITION OPT-IN
-                              </span>
-                            ) : null}
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-2 pt-3">
                             <button
                               type="button"
                               onClick={() => onOpenListing(item, "messages")}
-                              className="cursor-pointer border border-[#14110F] px-3 py-1 text-[9px] tracking-[0.18em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
+                              className="cursor-pointer border border-[#14110F] px-2.5 py-1 text-[9px] tracking-[0.16em] uppercase text-[#14110F]"
                             >
                               INBOX ({lotMessageCount})
                             </button>
                             <button
                               type="button"
                               onClick={() => onOpenListing(item, "dossier")}
-                              className="cursor-pointer border border-[#D8CFC2] px-3 py-1 text-[9px] tracking-[0.18em] uppercase text-[#7A7269] hover:border-[#6B141E] hover:text-[#6B141E]"
+                              className="cursor-pointer border border-[#D8CFC2] px-2.5 py-1 text-[9px] tracking-[0.16em] uppercase text-[#7A7269]"
                             >
                               VIEW
                             </button>
@@ -1214,7 +1326,7 @@ export function SellerAtelierView({
                                   onDeleteListing(item.id);
                                   setPendingDeleteId(null);
                                 }}
-                                className="cursor-pointer bg-[#6B141E] px-3 py-1 text-[9px] tracking-[0.18em] uppercase text-white"
+                                className="cursor-pointer bg-[#6B141E] px-2.5 py-1 text-[9px] tracking-[0.16em] uppercase text-white"
                               >
                                 CONFIRM DELETE
                               </button>
@@ -1223,7 +1335,7 @@ export function SellerAtelierView({
                                 type="button"
                                 onClick={() => setPendingDeleteId(item.id)}
                                 aria-label="Delete listing"
-                                className="flex cursor-pointer items-center gap-1 border border-[#D8CFC2] px-2.5 py-1 text-[9px] tracking-[0.18em] uppercase text-[#7A7269] hover:border-[#6B141E] hover:text-[#6B141E]"
+                                className="flex cursor-pointer items-center border border-[#D8CFC2] px-2 py-1 text-[#7A7269] hover:border-[#6B141E] hover:text-[#6B141E]"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -1232,68 +1344,68 @@ export function SellerAtelierView({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 lg:col-span-5">
-                        <div className="bg-[#FAF7F2] p-3 text-center">
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3 lg:col-span-5">
+                        <div className="bg-[#FAF7F2] p-2.5 text-center">
                           <Eye className="mx-auto h-3.5 w-3.5 text-[#9C7A42]" />
-                          <p className="mt-1 text-base font-medium text-[#14110F]">
+                          <p className="mt-1 text-sm font-medium text-[#14110F] sm:text-base">
                             {stats.impressions}
                           </p>
-                          <p className="text-[8px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          <p className="text-[8px] tracking-[0.16em] uppercase text-[#7A7269]">
                             REACH
                           </p>
                         </div>
-                        <div className="bg-[#FAF7F2] p-3 text-center">
+                        <div className="bg-[#FAF7F2] p-2.5 text-center">
                           <MousePointerClick className="mx-auto h-3.5 w-3.5 text-[#9C7A42]" />
-                          <p className="mt-1 text-base font-medium text-[#14110F]">
+                          <p className="mt-1 text-sm font-medium text-[#14110F] sm:text-base">
                             {stats.cardFlips}
                           </p>
-                          <p className="text-[8px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          <p className="text-[8px] tracking-[0.16em] uppercase text-[#7A7269]">
                             FLIPS
                           </p>
                         </div>
-                        <div className="bg-[#FAF7F2] p-3 text-center">
+                        <div className="bg-[#FAF7F2] p-2.5 text-center">
                           <Sparkles className="mx-auto h-3.5 w-3.5 text-[#9C7A42]" />
-                          <p className="mt-1 text-base font-medium text-[#14110F]">
+                          <p className="mt-1 text-sm font-medium text-[#14110F] sm:text-base">
                             {stats.detailViews}
                           </p>
-                          <p className="text-[8px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          <p className="text-[8px] tracking-[0.16em] uppercase text-[#7A7269]">
                             OPENS
                           </p>
                         </div>
-                        <div className="bg-[#FAF7F2] p-3 text-center">
+                        <div className="bg-[#FAF7F2] p-2.5 text-center">
                           <Heart className="mx-auto h-3.5 w-3.5 text-[#6B141E]" />
-                          <p className="mt-1 text-base font-medium text-[#14110F]">
+                          <p className="mt-1 text-sm font-medium text-[#14110F] sm:text-base">
                             {stats.saves}
                           </p>
-                          <p className="text-[8px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          <p className="text-[8px] tracking-[0.16em] uppercase text-[#7A7269]">
                             SAVES
                           </p>
                         </div>
-                        <div className="bg-[#FAF7F2] p-3 text-center">
+                        <div className="bg-[#FAF7F2] p-2.5 text-center">
                           <ShieldAlert className="mx-auto h-3.5 w-3.5 text-[#9C7A42]" />
-                          <p className="mt-1 text-base font-medium text-[#14110F]">
+                          <p className="mt-1 text-sm font-medium text-[#14110F] sm:text-base">
                             {stats.auditsRun}
                           </p>
-                          <p className="text-[8px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          <p className="text-[8px] tracking-[0.16em] uppercase text-[#7A7269]">
                             AUDITS
                           </p>
                         </div>
-                        <div className="bg-[#FAF7F2] p-3 text-center">
+                        <div className="bg-[#FAF7F2] p-2.5 text-center">
                           <MessageSquare className="mx-auto h-3.5 w-3.5 text-[#6B141E]" />
-                          <p className="mt-1 text-base font-medium text-[#14110F]">
+                          <p className="mt-1 text-sm font-medium text-[#14110F] sm:text-base">
                             {stats.enquiries}
                           </p>
-                          <p className="text-[8px] tracking-[0.18em] uppercase text-[#7A7269]">
+                          <p className="text-[8px] tracking-[0.16em] uppercase text-[#7A7269]">
                             TEXTS
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex flex-col justify-between border border-[#EFE9DF] bg-[#FAF7F2] p-4 lg:col-span-3">
-                        <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
+                      <div className="flex flex-col justify-between border border-[#EFE9DF] bg-[#FAF7F2] p-3.5 sm:p-4 lg:col-span-3">
+                        <p className="text-[9px] tracking-[0.18em] uppercase text-[#7A7269]">
                           7-DAY REACH TREND
                         </p>
-                        <div className="mt-3 flex h-20 items-end justify-between gap-1.5">
+                        <div className="mt-3 flex h-16 items-end justify-between gap-1.5 sm:h-20">
                           {stats.dailyReach.map((val, idx) => (
                             <div
                               key={idx}
@@ -1304,7 +1416,7 @@ export function SellerAtelierView({
                                 style={{
                                   height: `${Math.max(
                                     8,
-                                    Math.round((val / maxReach) * 64)
+                                    Math.round((val / maxReach) * 56)
                                   )}px`,
                                 }}
                                 title={`${DAY_LABELS[idx]}: ${val} views`}
@@ -1323,8 +1435,8 @@ export function SellerAtelierView({
             )}
 
             {incomingMessages.length > 0 && (
-              <div className="border border-[#E6DDD0] bg-white p-7">
-                <p className="text-[10px] tracking-[0.24em] uppercase text-[#6B141E]">
+              <div className="border border-[#E6DDD0] bg-white p-5 sm:p-7">
+                <p className="text-[10px] tracking-[0.22em] uppercase text-[#6B141E]">
                   INCOMING COLLECTOR &amp; EXHIBITION ENQUIRIES
                 </p>
                 <div className="mt-4 space-y-3">
@@ -1338,16 +1450,16 @@ export function SellerAtelierView({
                     return (
                       <div
                         key={msg.id}
-                        className="flex flex-wrap items-center justify-between gap-4 border border-[#EFE9DF] bg-[#FAF7F2] p-4 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-3 border border-[#EFE9DF] bg-[#FAF7F2] p-4 text-xs"
                       >
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
+                            <p className="text-[10px] tracking-[0.16em] uppercase text-[#9C7A42]">
                               {msg.senderName} ({msg.senderCity}) ·{" "}
                               {msg.listingTitle}
                             </p>
                             {isExhibitionMsg && (
-                              <span className="bg-[#6B141E] px-2 py-0.5 text-[8px] tracking-[0.18em] uppercase text-white">
+                              <span className="bg-[#6B141E] px-2 py-0.5 text-[8px] tracking-[0.16em] uppercase text-white">
                                 EXHIBITION / AUCTION
                               </span>
                             )}
@@ -1360,7 +1472,7 @@ export function SellerAtelierView({
                             onClick={() =>
                               onOpenListing(targetListing, "messages")
                             }
-                            className="cursor-pointer border border-[#6B141E] px-4 py-2 text-[9px] tracking-[0.2em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white"
+                            className="w-full cursor-pointer border border-[#6B141E] px-4 py-2 text-[9px] tracking-[0.2em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white sm:w-auto"
                           >
                             OPEN &amp; REPLY
                           </button>

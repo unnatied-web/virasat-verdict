@@ -124,8 +124,14 @@ export default function HomePage() {
             if (!active || !verifiedUser) return;
             setCurrentUser(verifiedUser);
             setActiveCity(verifiedUser.city);
-            const liveMessages = await fetchMessagesFromSupabase();
-            if (active) setMessages(liveMessages);
+            const [liveListings, liveMessages] = await Promise.all([
+              fetchLiveListingsFromSupabase(),
+              fetchMessagesFromSupabase(),
+            ]);
+            if (active) {
+              setListings(liveListings);
+              setMessages(liveMessages);
+            }
           })();
         }, 0);
       }
@@ -160,7 +166,11 @@ export default function HomePage() {
     setAuthReason(undefined);
 
     if (isSupabaseConfigured) {
-      const liveMessages = await fetchMessagesFromSupabase();
+      const [liveListings, liveMessages] = await Promise.all([
+        fetchLiveListingsFromSupabase(),
+        fetchMessagesFromSupabase(),
+      ]);
+      setListings(liveListings);
       setMessages(liveMessages);
     }
 
@@ -174,7 +184,7 @@ export default function HomePage() {
   const handleRoleChange = (nextRole: UserRole) => {
     if (nextRole === "seller" && !currentUser) {
       requireAuth(
-        "Sign in with a verified email to upload artwork, run AI checks, and manage enquiries.",
+        "Sign in with a verified 18+ account to upload artwork, run AI checks, and manage enquiries.",
         () => setRole("seller")
       );
       return;
@@ -302,7 +312,7 @@ export default function HomePage() {
     }
 
     requireAuth(
-      "Sign in with your email to message the seller directly.",
+      "Sign in with a verified 18+ account to message the seller directly.",
       async (user) => {
         const senderRole = listing.sellerId === user.id ? "seller" : "buyer";
         const msgInput = {
@@ -374,11 +384,23 @@ export default function HomePage() {
 
   const handleRequestCuratorReview = (listingId: string) => {
     const target = listings.find((l) => l.id === listingId);
-    if (target?.isSample) return;
+    if (!target || target.isSample) return;
 
     requireAuth(
-      "Sign in to submit an exhibition or curator enquiry.",
-      async () => {
+      "Sign in with a verified 18+ account to submit an exhibition or curator enquiry.",
+      async (user) => {
+        const autoMsg = {
+          listingId: target.id,
+          listingTitle: target.title,
+          senderId: user.id,
+          senderName: user.fullName,
+          senderRole: "buyer" as const,
+          senderCity: user.city,
+          senderEmail: user.email,
+          senderPhone: user.phone || undefined,
+          text: `Exhibition / Curator Review Request for "${target.title}". Please reply here to discuss showcase or museum loan details off-platform.`,
+        };
+
         if (isSupabaseConfigured) {
           await requestCuratorReviewInSupabase(listingId);
           setListings((prev) =>
@@ -388,9 +410,17 @@ export default function HomePage() {
                 : item
             )
           );
+          try {
+            const saved = await insertMessageToSupabase(autoMsg);
+            setMessages((prev) => [...prev, saved]);
+          } catch (err) {
+            console.error("[VirasatSupabase] Exhibition message error:", err);
+          }
           return;
         }
+
         setListings((prev) => markCuratorRequested(prev, listingId));
+        setMessages((prev) => appendDirectMessage(prev, autoMsg));
       }
     );
   };
@@ -399,6 +429,8 @@ export default function HomePage() {
     if (isSupabaseConfigured) {
       await signOutSupabase();
       setMessages([]);
+      const publicListings = await fetchLiveListingsFromSupabase();
+      setListings(publicListings);
     } else {
       logoutCurrentUser();
     }
@@ -493,6 +525,7 @@ export default function HomePage() {
             onPublishListing={handlePublishListing}
             onDeleteListing={handleDeleteListing}
             onOpenListing={handleSelectListing}
+            onAdultVerified={(updatedUser) => setCurrentUser(updatedUser)}
           />
         )}
 
@@ -509,6 +542,7 @@ export default function HomePage() {
         <ListingDetailModal
           key={`${selectedListing.id}-${modalInitialTab}`}
           listing={selectedListing}
+          allListings={listings}
           activeCity={activeCity}
           currentUser={currentUser}
           messages={messages.filter((m) => m.listingId === selectedListing.id)}
@@ -521,6 +555,11 @@ export default function HomePage() {
           onAdvanceDealState={handleAdvanceDealState}
           onSendMessage={handleSendMessage}
           onAuditCompleted={handleAuditCompleted}
+          onSwitchListing={(nextItem) => {
+            setModalInitialTab("dossier");
+            setSelectedListingId(nextItem.id);
+          }}
+          onAdultVerified={(updatedUser) => setCurrentUser(updatedUser)}
           onOpenTerms={() => setTermsOpen(true)}
         />
       )}
@@ -553,7 +592,7 @@ export default function HomePage() {
           VIRASAT VERDICT
         </p>
         <p className="mt-2 font-serif text-sm italic text-[#7A7269]">
-          AI-Moderated Craft Discovery · Direct Collector Connectivity ·
+          18+ AI-Moderated Craft Discovery · Direct Collector Connectivity ·
           Independent Off-Platform Dealing
         </p>
         <div className="mt-4 flex items-center justify-center gap-6">

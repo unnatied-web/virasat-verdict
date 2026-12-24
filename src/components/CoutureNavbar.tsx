@@ -30,13 +30,14 @@ interface CoutureNavbarProps {
   onDeleteAccount: () => void;
 }
 
-const ROLE_TABS: Array<{ id: UserRole; label: string }> = [
-  { id: "buyer", label: "MARKETPLACE" },
-  { id: "seller", label: "SELLER ATELIER" },
-  { id: "museum", label: "MUSEUM ARCHIVE" },
+const ROLE_TABS: Array<{ id: UserRole; label: string; mobileLabel: string }> = [
+  { id: "buyer", label: "MARKETPLACE", mobileLabel: "VAULT" },
+  { id: "seller", label: "SELLER ATELIER", mobileLabel: "SELL" },
+  { id: "museum", label: "MUSEUM ARCHIVE", mobileLabel: "MUSEUM" },
 ];
 
 const QUICK_SEARCH_CHIPS = [
+  "stone",
   "necklace",
   "jhumka",
   "saree",
@@ -44,7 +45,6 @@ const QUICK_SEARCH_CHIPS = [
   "watch",
   "bronze",
   "jaipur",
-  "hyderabad",
 ];
 
 export function CoutureNavbar({
@@ -94,10 +94,113 @@ export function CoutureNavbar({
     onSearchSubmit?.();
   };
 
+  const accountDropdown = currentUser && accountMenuOpen && (
+    <div className="fixed inset-x-3 top-28 z-50 border border-[#9C7A42]/45 bg-white p-5 shadow-2xl md:absolute md:inset-x-auto md:right-0 md:top-11 md:w-80 md:p-6">
+      <div className="flex items-start justify-between border-b border-[#EFE9DF] pb-4">
+        <div className="min-w-0 pr-3">
+          <p className="truncate font-serif text-xl text-[#14110F]">
+            {currentUser.fullName}
+          </p>
+          <p className="mt-0.5 truncate text-[11px] text-[#7A7269]">
+            {currentUser.email}
+          </p>
+          <p className="text-[11px] text-[#7A7269]">
+            {currentUser.phone || "Phone private"} · {currentUser.city}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAccountMenuOpen(false)}
+          className="cursor-pointer p-1 text-[#7A7269] hover:text-[#14110F]"
+        >
+          <X className="h-4 w-4" strokeWidth={1.5} />
+        </button>
+      </div>
+
+      <div className="mt-4 space-y-2 text-xs">
+        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.16em] uppercase">
+          <span>SAVED HEIRLOOMS</span>
+          <span className="font-medium text-[#6B141E]">
+            {currentUser.savedListingIds.length}
+          </span>
+        </div>
+        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.16em] uppercase">
+          <span>AGE &amp; ACCESS</span>
+          <span className="flex items-center gap-1 text-[#2D5A3D]">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {currentUser.adultVerified ? "18+ VERIFIED" : "VERIFY 18+"}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-5 space-y-2 border-t border-[#EFE9DF] pt-4">
+        <button
+          type="button"
+          onClick={() => {
+            setAccountMenuOpen(false);
+            onRoleChange("seller");
+          }}
+          className="w-full cursor-pointer border border-[#14110F] py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
+        >
+          OPEN SELLER ATELIER
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAccountMenuOpen(false);
+            onSignOut();
+          }}
+          className="flex w-full cursor-pointer items-center justify-center gap-2 border border-[#D8CFC2] py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F] hover:border-[#6B141E] hover:text-[#6B141E]"
+        >
+          <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span>SIGN OUT</span>
+        </button>
+
+        {!confirmDelete ? (
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 pt-2 text-[10px] tracking-[0.18em] uppercase text-[#7A7269] hover:text-[#6B141E]"
+          >
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>DELETE ACCOUNT</span>
+          </button>
+        ) : (
+          <div className="mt-2 border border-[#6B141E]/40 bg-[#FDF2F3] p-3 text-center">
+            <p className="text-[10px] text-[#6B141E]">
+              Removes your profile and uploaded lots permanently.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="flex-1 cursor-pointer border border-[#D8CFC2] bg-white py-1.5 text-[10px] tracking-[0.16em] uppercase text-[#14110F]"
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setConfirmDelete(false);
+                  onDeleteAccount();
+                }}
+                className="flex-1 cursor-pointer bg-[#6B141E] py-1.5 text-[10px] tracking-[0.16em] uppercase text-white"
+              >
+                CONFIRM
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <header className="sticky top-0 z-40 border-b border-[#E8E2D9] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto max-w-[1440px] px-6 lg:px-12">
-        <div className="grid grid-cols-3 items-center py-5">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-12">
+        <div className="grid grid-cols-3 items-center py-3 md:py-5">
           <nav
             aria-label="Workspace Switcher"
             className="hidden items-center gap-6 md:flex"
@@ -128,8 +231,8 @@ export function CoutureNavbar({
               className="group flex cursor-pointer flex-col items-center"
             >
               <svg
-                width="26"
-                height="18"
+                width="24"
+                height="16"
                 viewBox="0 0 26 18"
                 fill="none"
                 aria-hidden="true"
@@ -143,11 +246,11 @@ export function CoutureNavbar({
                   strokeLinejoin="round"
                 />
               </svg>
-              <span className="text-lg font-medium tracking-[0.34em] text-[#14110F] sm:text-xl">
+              <span className="whitespace-nowrap text-base font-medium tracking-[0.24em] text-[#14110F] sm:text-xl sm:tracking-[0.34em]">
                 VIRASAT VERDICT
               </span>
-              <span className="mt-0.5 text-[9px] tracking-[0.28em] uppercase text-[#9C7A42]">
-                CALCUTTA · JAIPUR · RAIPUR
+              <span className="mt-0.5 text-[8px] tracking-[0.22em] uppercase text-[#9C7A42] sm:text-[9px] sm:tracking-[0.28em]">
+                INDIA · ART · CRAFT · HERITAGE
               </span>
             </button>
           </div>
@@ -203,6 +306,7 @@ export function CoutureNavbar({
                   <button
                     type="button"
                     onClick={() => {
+                      setSearchOpen(false);
                       setAccountMenuOpen((prev) => !prev);
                       setConfirmDelete(false);
                     }}
@@ -213,116 +317,7 @@ export function CoutureNavbar({
                     </span>
                     <span className="hidden lg:inline">{firstName}</span>
                   </button>
-
-                  {accountMenuOpen && (
-                    <div className="absolute right-0 top-11 z-50 w-80 border border-[#9C7A42]/40 bg-white p-6 shadow-2xl">
-                      <div className="flex items-start justify-between border-b border-[#EFE9DF] pb-4">
-                        <div>
-                          <p className="font-serif text-xl text-[#14110F]">
-                            {currentUser.fullName}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#7A7269]">
-                            {currentUser.email}
-                          </p>
-                          <p className="text-[11px] text-[#7A7269]">
-                            {currentUser.phone || "Phone private"} ·{" "}
-                            {currentUser.city}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setAccountMenuOpen(false)}
-                          className="cursor-pointer text-[#7A7269] hover:text-[#14110F]"
-                        >
-                          <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        </button>
-                      </div>
-
-                      <div className="mt-4 space-y-2 text-xs">
-                        {currentUser.address && (
-                          <p className="text-[10px] tracking-[0.18em] uppercase text-[#7A7269]">
-                            AREA: {currentUser.address}
-                          </p>
-                        )}
-                        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
-                          <span>SAVED HEIRLOOMS</span>
-                          <span className="font-medium text-[#6B141E]">
-                            {currentUser.savedListingIds.length}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
-                          <span>ACCOUNT STATUS</span>
-                          <span className="flex items-center gap-1 text-[#2D5A3D]">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            EMAIL VERIFIED
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-5 space-y-2 border-t border-[#EFE9DF] pt-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            onRoleChange("seller");
-                          }}
-                          className="w-full cursor-pointer border border-[#14110F] py-2 text-[10px] tracking-[0.22em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
-                        >
-                          OPEN SELLER ATELIER
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            onSignOut();
-                          }}
-                          className="flex w-full cursor-pointer items-center justify-center gap-2 border border-[#D8CFC2] py-2 text-[10px] tracking-[0.22em] uppercase text-[#14110F] hover:border-[#6B141E] hover:text-[#6B141E]"
-                        >
-                          <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          <span>SIGN OUT</span>
-                        </button>
-
-                        {!confirmDelete ? (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(true)}
-                            className="flex w-full cursor-pointer items-center justify-center gap-1.5 pt-2 text-[10px] tracking-[0.2em] uppercase text-[#7A7269] hover:text-[#6B141E]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                            <span>DELETE ACCOUNT</span>
-                          </button>
-                        ) : (
-                          <div className="mt-2 border border-[#6B141E]/40 bg-[#FDF2F3] p-3 text-center">
-                            <p className="text-[10px] text-[#6B141E]">
-                              Removes your profile and uploaded lots
-                              permanently.
-                            </p>
-                            <div className="mt-2 flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDelete(false)}
-                                className="flex-1 cursor-pointer border border-[#D8CFC2] bg-white py-1.5 text-[10px] tracking-[0.18em] uppercase text-[#14110F]"
-                              >
-                                CANCEL
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAccountMenuOpen(false);
-                                  setConfirmDelete(false);
-                                  onDeleteAccount();
-                                }}
-                                className="flex-1 cursor-pointer bg-[#6B141E] py-1.5 text-[10px] tracking-[0.18em] uppercase text-white"
-                              >
-                                CONFIRM
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  {accountDropdown}
                 </>
               ) : (
                 <button
@@ -338,63 +333,102 @@ export function CoutureNavbar({
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#F0EAE0] py-2.5 md:hidden">
-          <div className="flex gap-4 overflow-x-auto no-scrollbar">
-            {ROLE_TABS.map((tab) => (
+        {/* Mobile Bar — Fitted for 360px+ Phones */}
+        <div className="flex flex-col gap-2 border-t border-[#F0EAE0] py-2 md:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar">
+              {ROLE_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onRoleChange(tab.id)}
+                  className={`whitespace-nowrap py-0.5 text-[10px] tracking-[0.18em] ${
+                    role === tab.id
+                      ? "border-b border-[#6B141E] font-medium text-[#6B141E]"
+                      : "text-[#7A7269]"
+                  }`}
+                >
+                  {tab.mobileLabel}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5">
+              <label className="flex items-center gap-1 text-[10px] tracking-[0.12em] text-[#14110F]">
+                <MapPin
+                  className="h-3 w-3 shrink-0 text-[#6B141E]"
+                  strokeWidth={1.5}
+                />
+                <select
+                  aria-label="Select your city"
+                  value={activeCity}
+                  onChange={(e) => onCityChange(e.target.value)}
+                  className="max-w-[78px] truncate bg-transparent uppercase focus:outline-none"
+                >
+                  {CITY_NAMES.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => onRoleChange(tab.id)}
-                className={`whitespace-nowrap text-[10px] tracking-[0.2em] ${
-                  role === tab.id
-                    ? "font-medium text-[#6B141E] underline underline-offset-4"
-                    : "text-[#7A7269]"
-                }`}
+                onClick={handleToggleSearch}
+                aria-label="Toggle search bar"
+                className="flex cursor-pointer items-center p-1 text-[#14110F] hover:text-[#6B141E]"
               >
-                {tab.label}
+                {searchOpen ? (
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Search className="h-4 w-4" strokeWidth={1.5} />
+                )}
               </button>
-            ))}
-          </div>
 
-          <div className="ml-3 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleToggleSearch}
-              aria-label="Toggle search bar"
-              className="flex cursor-pointer items-center text-[#14110F] hover:text-[#6B141E]"
-            >
-              {searchOpen ? (
-                <X className="h-4 w-4" strokeWidth={1.5} />
+              <button
+                type="button"
+                onClick={onOpenConcierge}
+                aria-label="Open AI Concierge"
+                className="flex cursor-pointer items-center gap-1 border border-[#9C7A42]/60 bg-[#FAF7F2] px-2 py-1 text-[9px] tracking-[0.16em] uppercase text-[#6B141E]"
+              >
+                <Sparkles className="h-3 w-3" strokeWidth={1.5} />
+                <span>AI</span>
+              </button>
+
+              {currentUser ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    setAccountMenuOpen((prev) => !prev);
+                    setConfirmDelete(false);
+                  }}
+                  aria-label="Open account menu"
+                  className="flex h-6 w-6 cursor-pointer items-center justify-center border border-[#9C7A42] bg-[#FAF7F2] text-[9px] font-medium text-[#6B141E]"
+                >
+                  {initials}
+                </button>
               ) : (
-                <Search className="h-4 w-4" strokeWidth={1.5} />
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="cursor-pointer border border-[#14110F] px-2 py-1 text-[9px] tracking-[0.16em] uppercase text-[#14110F]"
+                >
+                  LOGIN
+                </button>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenConcierge}
-              aria-label="Open AI Concierge"
-              className="flex cursor-pointer items-center gap-1 text-[10px] tracking-[0.18em] uppercase text-[#6B141E]"
-            >
-              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>AI</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => (currentUser ? onSignOut() : onOpenAuth())}
-              className="cursor-pointer text-[10px] tracking-[0.18em] uppercase text-[#14110F]"
-            >
-              {currentUser ? firstName : "LOGIN"}
-            </button>
+            </div>
           </div>
+
+          <div className="md:hidden">{accountDropdown}</div>
         </div>
 
         {searchOpen && (
-          <div className="relative z-50 border-t border-[#F0EAE0] bg-white py-4">
+          <div className="relative z-50 border-t border-[#F0EAE0] bg-white py-3.5 sm:py-4">
             <form
               onSubmit={handleFormSubmit}
-              className="mx-auto flex max-w-2xl items-center gap-3 border-b border-[#14110F] pb-2"
+              className="mx-auto flex max-w-2xl items-center gap-2 border-b border-[#14110F] pb-2 sm:gap-3"
             >
               <Search
                 className="h-4 w-4 shrink-0 text-[#9C7A42]"
@@ -409,29 +443,29 @@ export function CoutureNavbar({
                   onSearchChange(e.target.value);
                   if (role !== "buyer") onRoleChange("buyer");
                 }}
-                placeholder="Search rings, necklaces, coins, sarees, cities, or states..."
-                className="min-w-0 flex-1 bg-transparent text-sm tracking-wide text-[#14110F] placeholder:text-[#7A7269]/70 focus:outline-none"
+                placeholder="Search stone idols, necklaces, sarees, cities..."
+                className="min-w-0 flex-1 bg-transparent text-base tracking-wide text-[#14110F] placeholder:text-[#7A7269]/70 focus:outline-none sm:text-sm"
                 autoFocus
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => onSearchChange("")}
-                  className="cursor-pointer text-[10px] tracking-[0.2em] uppercase text-[#7A7269] hover:text-[#6B141E]"
+                  className="cursor-pointer text-[10px] tracking-[0.16em] uppercase text-[#7A7269] hover:text-[#6B141E]"
                 >
                   CLEAR
                 </button>
               )}
               <button
                 type="submit"
-                className="shrink-0 cursor-pointer bg-[#6B141E] px-4 py-1.5 text-[10px] tracking-[0.2em] uppercase text-white transition-colors hover:bg-[#520F17]"
+                className="shrink-0 cursor-pointer bg-[#6B141E] px-3.5 py-1.5 text-[10px] tracking-[0.18em] uppercase text-white transition-colors hover:bg-[#520F17] sm:px-4"
               >
                 FIND
               </button>
             </form>
 
             <div className="mx-auto mt-3 flex max-w-2xl flex-wrap items-center justify-center gap-1.5">
-              <span className="mr-1 text-[9px] tracking-[0.18em] uppercase text-[#7A7269]">
+              <span className="mr-1 text-[9px] tracking-[0.16em] uppercase text-[#7A7269]">
                 TRY:
               </span>
               {QUICK_SEARCH_CHIPS.map((chip) => (
@@ -445,10 +479,6 @@ export function CoutureNavbar({
                 </button>
               ))}
             </div>
-
-            <p className="mt-2 text-center text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
-              PRESS ENTER OR CLICK FIND TO JUMP TO MATCHING LOTS
-            </p>
           </div>
         )}
       </div>

@@ -21,6 +21,11 @@ export type BuyerVerdict =
   | "OVERPRICED"
   | "HIGH_RISK_VERIFY_FIRST";
 
+export type ShouldBuyLabel =
+  | "STRONG_BUY_AFTER_CHECK"
+  | "PROCEED_WITH_CAUTION"
+  | "AVOID_OR_NEGOTIATE";
+
 export type KycIdType = "EMAIL_VERIFIED" | "PAN" | "AADHAAR" | "PASSPORT";
 
 export interface CityCoords {
@@ -71,6 +76,8 @@ export interface UserAccount {
   phone: string;
   address: string;
   city: string;
+  dateOfBirth?: string;
+  adultVerified?: boolean;
   createdAt: string;
   savedListingIds: string[];
   sellerProfile?: SellerProfile;
@@ -118,6 +125,7 @@ export interface SellerAppraisal {
   isGenuineArtifact?: boolean;
   matchesDescription?: boolean;
   mismatchReason?: string;
+  appraisalToken?: string;
 }
 
 export interface PolishedDescriptionResult {
@@ -129,6 +137,9 @@ export interface PolishedDescriptionResult {
 
 export interface BuyerAudit {
   verdict: BuyerVerdict;
+  scoreOutOf10?: number;
+  shouldBuyLabel?: ShouldBuyLabel;
+  certificateCheck?: string;
   independentValueINR: { min: number; max: number };
   redFlags: string[];
   questionsToAskInPerson: string[];

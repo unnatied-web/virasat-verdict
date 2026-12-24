@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Schema, Type } from "@google/genai";
+import { SEED_LISTINGS } from "@/data/seedListings";
+import { generateVisionJson } from "@/lib/aiProvider";
+import {
+  checkRateLimit,
+  getClientIp,
+  getSupabaseAdminClient,
+  requireAuthenticatedUser,
+} from "@/lib/serverSecurity";
 
 interface CompactListing {
   id: string;
@@ -8,7 +16,6 @@ interface CompactListing {
   era: string;
   material: string;
   city: string;
-  state?: string;
   askingPriceINR: number;
   summary: string;
   isSample?: boolean;
@@ -22,7 +29,6 @@ interface ChatTurn {
 interface AssistantRequestBody {
   message?: string;
   history?: ChatTurn[];
-  listings?: CompactListing[];
 }
 
 interface AssistantResponsePayload {
@@ -31,6 +37,19 @@ interface AssistantResponsePayload {
   showTermsButton: boolean;
 }
 
+const ASSISTANT_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    reply: { type: Type.STRING },
+    recommendedListingIds: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    showTermsButton: { type: Type.BOOLEAN },
+  },
+  required: ["reply", "recommendedListingIds", "showTermsButton"],
+};
+
 const ITEM_SYNONYMS: Record<string, string[]> = {
   ring: ["ring", "anguthi", "signet", "jewellery", "kundan", "polki", "gold"],
   necklace: ["necklace", "haar", "choker", "pendant", "jadau", "jewellery"],
@@ -38,29 +57,84 @@ const ITEM_SYNONYMS: Record<string, string[]> = {
   saree: ["saree", "sari", "banarasi", "textile", "silk", "handloom", "weave"],
   coin: ["coin", "coins", "rupee", "silver", "victoria", "numismatic"],
   watch: ["watch", "horology", "hmt", "janata", "timepiece"],
-  sculpture: ["bronze", "nataraja", "idol", "statue", "dokra", "lamp", "vessel"],
+  sculpture: [
+    "bronze",
+    "nataraja",
+    "idol",
+    "statue",
+    "stone",
+    "ganesh",
+    "granite",
+    "wood",
+    "carving",
+    "dokra",
+    "lamp",
+    "vessel",
+  ],
   painting: ["painting", "art", "curio", "canvas", "miniature", "artwork"],
 };
 
+async function fetchServerCatalog(): Promise<CompactListing[]> {
+  const samples: CompactListing[] = SEED_LISTINGS.map((item) => ({
+    id: item.id,
+    title: item.title,
+    category: item.category,
+    era: item.era,
+    material: item.material,
+    city: item.city,
+    askingPriceINR: item.askingPriceINR,
+    summary: item.summary,
+    isSample: true,
+  }));
+
+  try {
+    const admin = getSupabaseAdminClient();
+    const { data, error } = await admin
+      .from("listings")
+      .select("id, title, category, era, material, city, asking_price_inr, summary")
+      .order("created_at", { ascending: false })
+      .limit(35);
+
+    if (error || !data) return samples;
+
+    const live: CompactListing[] = data.map((row) => ({
+      id: row.id,
+      title: row.title,
+      category: row.category,
+      era: row.era,
+      material: row.material,
+      city: row.city,
+      askingPriceINR: row.asking_price_inr,
+      summary: row.summary,
+      isSample: false,
+    }));
+
+    return [...live, ...samples];
+  } catch {
+    return samples;
+  }
+}
+
 function runFallbackAssistant(
   message: string,
-  listings: CompactListing[]
+  listings: CompactListing[],
+  requireSignInNote = false
 ): AssistantResponsePayload {
   const lower = message.toLowerCase();
 
   const isConnectOrSafetyQuery =
-    /(connect|buy|contact|seller|deal|meet|meetup|safe|safety|scam|payment|pay|escrow|terms|policy|responsibility|legal|how do i)/i.test(
+    /(connect|buy|contact|seller|deal|meet|meetup|safe|safety|scam|payment|pay|escrow|terms|policy|responsibility|legal|how do i|18\+|age)/i.test(
       lower
     );
 
   if (isConnectOrSafetyQuery) {
     return {
       reply:
-        "How to connect & deal safely on VirasatVerdict:\n\n" +
-        "1. Open any live listing (items labeled SAMPLE PRODUCT are non-purchasable gallery showcases) and open the Direct Messages tab to message the seller.\n" +
-        "2. Ask for close-up proof, maker marks, or lab certificates, and if both of you agree, exchange preferred contact details (phone/Instagram/studio visit) to take the conversation outside the website.\n" +
-        "3. Safety before paying: meet in a safe public place or accredited lab—verify gold with BIS HUID, gemstones at IGI/GIA, and antiques over 100 years old under the Antiquities and Art Treasures Act (1972). Never pay large advances to strangers without physical verification.\n\n" +
-        "Important Terms & Conditions: VirasatVerdict is strictly a discovery and connectivity platform. We do not hold payments, ship items, or act as a broker—any negotiation, meetup, or transaction outside this website is solely between the buyer and seller.",
+        "How to connect & deal safely on VirasatVerdict (18+ Adults Only):\n\n" +
+        "1. Sign in with a verified 18+ account, open any live listing (items labeled SAMPLE PRODUCT are showcase-only), and run the strict 'Ask AI: Should I Buy This?' 1–10 audit.\n" +
+        "2. Message the seller directly inside the listing to request close-up proof, bills, or certificates before connecting outside the site.\n" +
+        "3. Safety before paying: meet in a safe public place or accredited lab—verify gold via BIS HUID, gemstones via IGI/GIA, and 100+ year objects under the Antiquities and Art Treasures Act (1972). Never wire advance money blindly.\n\n" +
+        "Terms & Conditions: VirasatVerdict is strictly a discovery and connectivity platform. We do not process payments, hold escrow, or act as a broker.",
       recommendedListingIds: [],
       showTermsButton: true,
     };
@@ -83,7 +157,7 @@ function runFallbackAssistant(
   const scored = listings
     .map((item) => {
       const haystack =
-        `${item.title} ${item.category} ${item.material} ${item.city} ${item.state || ""} ${item.summary}`.toLowerCase();
+        `${item.title} ${item.category} ${item.material} ${item.city} ${item.summary}`.toLowerCase();
       let score = 0;
       for (const token of expandedTokens) {
         if (haystack.includes(token)) score += 1;
@@ -95,10 +169,15 @@ function runFallbackAssistant(
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
 
+  const signInHint = requireSignInNote
+    ? "\n\n(Sign in with a verified 18+ account for full conversational AI recommendations and strict 1–10 product audits.)"
+    : "";
+
   if (scored.length > 0) {
     return {
       reply:
-        "Here are the closest pieces currently in the VirasatVerdict gallery. Tap any card below to inspect its full dossier, craft notes, and seller details. (Note: pieces marked SAMPLE PRODUCT are showcase-only demonstrations.)",
+        "Here are the closest pieces currently in the VirasatVerdict vault. Tap any card below to inspect its dossier and run the strict Buyer AI check." +
+        signInHint,
       recommendedListingIds: scored.map((entry) => entry.item.id),
       showTermsButton: false,
     };
@@ -106,7 +185,8 @@ function runFallbackAssistant(
 
   return {
     reply:
-      "I couldn't find an exact match for that item right now, as our gallery updates whenever sellers publish new pieces. Try asking for jewellery, necklaces, sarees, antique coins, vintage watches, or bronze art—or ask me how to connect safely with a seller.",
+      "I couldn't find an exact match for that item right now. Try searching for stone idols, jewellery, sarees, antique coins, vintage watches, or bronzes—or ask how to verify a piece safely." +
+      signInHint,
     recommendedListingIds: listings.slice(0, 3).map((l) => l.id),
     showTermsButton: false,
   };
@@ -114,11 +194,17 @@ function runFallbackAssistant(
 
 export async function POST(request: NextRequest) {
   try {
+    const ip = getClientIp(request);
+    const ipRate = checkRateLimit(`assistant-ip:${ip}`, 30, 10 * 60 * 1000);
+    if (!ipRate.allowed) {
+      return NextResponse.json(
+        { error: `Too many requests. Please wait ${ipRate.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
     const body = (await request.json()) as AssistantRequestBody;
-    const message = body.message?.trim() || "";
-    const listings = Array.isArray(body.listings)
-      ? body.listings.slice(0, 40)
-      : [];
+    const message = body.message?.trim().slice(0, 500) || "";
     const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
 
     if (!message) {
@@ -128,9 +214,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-      return NextResponse.json(runFallbackAssistant(message, listings));
+    const listings = await fetchServerCatalog();
+
+    // Only authenticated accounts can invoke live Gemini tokens; guests get instant zero-cost local matching
+    const auth = await requireAuthenticatedUser(request);
+    if (!auth.ok) {
+      return NextResponse.json(runFallbackAssistant(message, listings, true));
+    }
+
+    const userRate = checkRateLimit(
+      `assistant-user:${auth.user.id}`,
+      20,
+      10 * 60 * 1000
+    );
+    if (!userRate.allowed) {
+      return NextResponse.json(
+        {
+          error: `Concierge rate limit reached. Please wait ${userRate.retryAfterSec}s.`,
+        },
+        { status: 429 }
+      );
     }
 
     const validIds = new Set(listings.map((item) => item.id));
@@ -140,7 +243,6 @@ export async function POST(request: NextRequest) {
       category: item.category,
       material: item.material,
       city: item.city,
-      state: item.state || "",
       price: item.isSample
         ? "SAMPLE PRODUCT (not for sale)"
         : `INR ${item.askingPriceINR}`,
@@ -150,82 +252,52 @@ export async function POST(request: NextRequest) {
     const conversationText = history
       .map(
         (turn) =>
-          `${turn.role === "user" ? "Collector" : "Concierge"}: ${turn.content}`
+          `${turn.role === "user" ? "Collector" : "Concierge"}: ${turn.content.slice(0, 300)}`
       )
       .join("\n");
 
-    const prompt = `You are the VirasatVerdict AI Concierge—a concise, refined, and safety-first Indian heritage & art discovery assistant.
+    const systemInstruction = [
+      "You are the VirasatVerdict AI Concierge—a strict, safety-first Indian heritage & art discovery assistant for 18+ adult collectors.",
+      "VirasatVerdict is strictly a discovery and connectivity network: it NEVER holds money, provides escrow, ships items, or acts as a broker.",
+      "Any negotiation, meetup, or sale happens 100% outside the website at the 18+ buyer's and seller's own responsibility.",
+      "For safety/buying/terms questions, explain direct messaging, BIS HUID / IGI / ASI 1972 verification, no advance transfers to strangers, and set showTermsButton = true.",
+      "When recommending items, pick ONLY real IDs from LIVE CATALOG JSON (max 4 IDs). Never claim a SAMPLE PRODUCT can be purchased.",
+    ].join(" ");
 
-PLATFORM RULES YOU MUST ALWAYS FOLLOW:
-1. VirasatVerdict is strictly a digital connectivity and discovery platform (like a curated art directory). It does NOT hold money, provide escrow, ship items, or act as a broker or legal intermediary.
-2. Any negotiation, payment, meetup, exhibition loan, or sale happens 100% outside the website at the buyer's and seller's own responsibility.
-3. Whenever a user asks how to connect, buy, meet a seller, pay, or asks about safety/terms, clearly explain:
-   - How to message the seller directly inside a live listing and connect outside if they choose.
-   - Safe offline verification tips (meet in safe public places or labs, verify gold via BIS HUID, gemstones via IGI/GIA, and check the Antiquities and Art Treasures Act 1972 for 100+ year objects; never wire advance money blindly).
-   - That VirasatVerdict is not responsible for off-platform transactions or meetups, and set showTermsButton = true.
-4. When a user asks to see or buy specific items (rings, necklaces, jewellery, coins, sarees, paintings, watches, bronzes, or items from a city/state), pick the best matching IDs ONLY from the LIVE CATALOG below (max 4 IDs). If nothing matches directly, clearly say no exact piece is listed yet and suggest the closest available pieces or let them check back as new sellers post.
-5. Never claim a SAMPLE PRODUCT can be purchased—always remind them if a recommended piece is a showcase sample.
+    const userPrompt = [
+      "LIVE CATALOG JSON:",
+      JSON.stringify(catalogContext),
+      "",
+      "RECENT CONVERSATION:",
+      conversationText || "None",
+      "",
+      `USER MESSAGE: ${message}`,
+    ].join("\n");
 
-LIVE CATALOG JSON:
-${JSON.stringify(catalogContext)}
+    try {
+      const { data } = await generateVisionJson<AssistantResponsePayload>({
+        systemInstruction,
+        userPrompt,
+        responseSchema: ASSISTANT_SCHEMA,
+        temperature: 0.25,
+      });
 
-RECENT CONVERSATION:
-${conversationText || "None"}
+      const safeIds = Array.isArray(data.recommendedListingIds)
+        ? data.recommendedListingIds
+            .filter((id) => typeof id === "string" && validIds.has(id))
+            .slice(0, 4)
+        : [];
 
-USER MESSAGE:
-${message}`;
-
-    const ai = new GoogleGenAI({ apiKey });
-    const models = [
-      process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
-      "gemini-3.5-flash-lite",
-    ];
-
-    for (const model of models) {
-      try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: prompt,
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                reply: { type: Type.STRING },
-                recommendedListingIds: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                },
-                showTermsButton: { type: Type.BOOLEAN },
-              },
-              required: ["reply", "recommendedListingIds", "showTermsButton"],
-            },
-          },
-        });
-
-        const rawText = response.text?.trim();
-        if (!rawText) continue;
-
-        const parsed = JSON.parse(rawText) as AssistantResponsePayload;
-        const safeIds = Array.isArray(parsed.recommendedListingIds)
-          ? parsed.recommendedListingIds
-              .filter((id) => typeof id === "string" && validIds.has(id))
-              .slice(0, 4)
-          : [];
-
-        return NextResponse.json({
-          reply:
-            parsed.reply ||
-            "Here is what I found in the VirasatVerdict gallery.",
-          recommendedListingIds: safeIds,
-          showTermsButton: Boolean(parsed.showTermsButton),
-        });
-      } catch (modelErr) {
-        console.warn(`[VirasatConcierge] Model ${model} failed:`, modelErr);
-      }
+      return NextResponse.json({
+        reply:
+          data.reply?.trim() ||
+          "Here is what I found in the VirasatVerdict gallery.",
+        recommendedListingIds: safeIds,
+        showTermsButton: Boolean(data.showTermsButton),
+      });
+    } catch {
+      return NextResponse.json(runFallbackAssistant(message, listings, false));
     }
-
-    return NextResponse.json(runFallbackAssistant(message, listings));
   } catch (err) {
     console.error("[VirasatConcierge] Unexpected error:", err);
     return NextResponse.json(

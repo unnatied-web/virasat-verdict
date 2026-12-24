@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Scale, Send, Sparkles, X } from "lucide-react";
-import { getStateForCity } from "@/data/indianCities";
 import { formatINR } from "@/lib/format";
+import { getSupabaseAccessToken } from "@/lib/supabaseData";
 import { ArtifactListing } from "@/lib/types";
 
 interface ConciergeMessage {
@@ -23,10 +23,10 @@ interface AiConciergeDrawerProps {
 }
 
 const STARTER_PROMPTS = [
+  "Show me stone idols or bronzes",
   "Show me jewellery or necklaces",
-  "Show me antique coins or watches",
-  "How do I connect and buy from a seller?",
-  "What are the safety rules & Terms?",
+  "How do I connect safely off-platform?",
+  "What are the 18+ rules & Terms?",
 ];
 
 export function AiConciergeDrawer({
@@ -41,7 +41,7 @@ export function AiConciergeDrawer({
       id: "welcome",
       role: "assistant",
       content:
-        "Namaste. I am your Virasat Concierge. Ask me to find specific pieces (rings, necklaces, sarees, coins, bronze art, or crafts by state), or ask how to safely connect with sellers outside the platform.",
+        "Namaste. I am your Virasat Concierge. Ask me to find pieces (stone idols, rings, necklaces, sarees, coins, bronzes, or crafts by city), or ask about our 18+ off-platform safety rules.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -74,29 +74,23 @@ export function AiConciergeDrawer({
     setLoading(true);
 
     try {
-      const compactListings = listings.map((item) => ({
-        id: item.id,
-        title: item.title,
-        category: item.category,
-        era: item.era,
-        material: item.material,
-        city: item.city,
-        state: getStateForCity(item.city),
-        askingPriceINR: item.askingPriceINR,
-        summary: item.summary,
-        isSample: item.isSample,
-      }));
+      const token = await getSupabaseAccessToken();
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
 
       const res = await fetch("/api/assistant", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           message: trimmed,
           history: nextHistory.slice(-6).map((m) => ({
             role: m.role,
             content: m.content,
           })),
-          listings: compactListings,
         }),
       });
 
@@ -134,23 +128,23 @@ export function AiConciergeDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#14110F]/55 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-[#14110F]/60 backdrop-blur-xs"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Virasat AI Concierge"
     >
       <div
-        className="flex h-full w-full max-w-md flex-col border-l border-[#D8CFC2] bg-[#FAF7F2] shadow-2xl"
+        className="flex h-[100dvh] w-full max-w-md flex-col border-l border-[#D8CFC2] bg-[#FAF7F2] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#E6DDD0] bg-white px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[#E6DDD0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
           <div>
-            <div className="flex items-center gap-1.5 text-[9px] tracking-[0.26em] uppercase text-[#9C7A42]">
+            <div className="flex items-center gap-1.5 text-[9px] tracking-[0.24em] uppercase text-[#9C7A42]">
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>AI DISCOVERY &amp; SAFETY GUIDE</span>
             </div>
-            <h2 className="mt-0.5 font-serif text-xl text-[#14110F]">
+            <h2 className="mt-0.5 font-serif text-lg text-[#14110F] sm:text-xl">
               Virasat Concierge
             </h2>
           </div>
@@ -164,7 +158,7 @@ export function AiConciergeDrawer({
           </button>
         </div>
 
-        <div className="border-b border-[#E6DDD0] bg-[#FAF7F2] px-5 py-3">
+        <div className="border-b border-[#E6DDD0] bg-[#FAF7F2] px-4 py-3 sm:px-5">
           <p className="text-[9px] tracking-[0.2em] uppercase text-[#7A7269]">
             QUICK QUESTIONS
           </p>
@@ -174,7 +168,7 @@ export function AiConciergeDrawer({
                 key={prompt}
                 type="button"
                 onClick={() => void sendMessage(prompt)}
-                className="cursor-pointer border border-[#D8CFC2] bg-white px-2.5 py-1 text-[10px] text-[#3A3530] transition-colors hover:border-[#6B141E] hover:text-[#6B141E]"
+                className="cursor-pointer border border-[#D8CFC2] bg-white px-2.5 py-1.5 text-[10px] text-[#3A3530] transition-colors hover:border-[#6B141E] hover:text-[#6B141E]"
               >
                 {prompt}
               </button>
@@ -182,7 +176,7 @@ export function AiConciergeDrawer({
           </div>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           {messages.map((msg) => {
             const matchedListings = (msg.recommendedListingIds ?? [])
               .map((id) => listingMap.get(id))
@@ -196,7 +190,7 @@ export function AiConciergeDrawer({
                 }`}
               >
                 <div
-                  className={`max-w-[88%] whitespace-pre-line px-4 py-3 text-xs leading-relaxed ${
+                  className={`max-w-[90%] whitespace-pre-line px-3.5 py-2.5 text-xs leading-relaxed sm:max-w-[88%] sm:px-4 sm:py-3 ${
                     msg.role === "user"
                       ? "bg-[#14110F] text-white"
                       : "border border-[#E6DDD0] bg-white text-[#14110F]"
@@ -206,7 +200,7 @@ export function AiConciergeDrawer({
                 </div>
 
                 {matchedListings.length > 0 && (
-                  <div className="mt-2.5 w-full max-w-[92%] space-y-2">
+                  <div className="mt-2.5 w-full max-w-[94%] space-y-2">
                     {matchedListings.map((item) => (
                       <button
                         key={item.id}
@@ -223,8 +217,8 @@ export function AiConciergeDrawer({
                           className="h-14 w-11 shrink-0 border border-[#EFE9DF] object-cover"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[9px] tracking-[0.2em] uppercase text-[#9C7A42]">
-                            {item.category} · {item.city}
+                          <p className="truncate text-[9px] tracking-[0.18em] uppercase text-[#9C7A42]">
+                            {item.customCategory || item.category} · {item.city}
                           </p>
                           <p className="truncate font-serif text-sm text-[#14110F]">
                             {item.title}
@@ -248,7 +242,7 @@ export function AiConciergeDrawer({
                   <button
                     type="button"
                     onClick={onOpenTerms}
-                    className="mt-2 flex cursor-pointer items-center gap-1.5 border border-[#6B141E] bg-[#FDF7F7] px-3.5 py-2 text-[10px] tracking-[0.2em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white"
+                    className="mt-2 flex cursor-pointer items-center gap-1.5 border border-[#6B141E] bg-[#FDF7F7] px-3.5 py-2 text-[10px] tracking-[0.18em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white"
                   >
                     <Scale className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>READ TERMS &amp; DISCLAIMER</span>
@@ -260,7 +254,7 @@ export function AiConciergeDrawer({
 
           {loading && (
             <div className="inline-block border border-[#E6DDD0] bg-white px-4 py-2.5 text-[11px] italic text-[#7A7269]">
-              Searching gallery &amp; preparing guidance...
+              Searching vault &amp; preparing guidance...
             </div>
           )}
           <div ref={bottomRef} />
@@ -271,15 +265,15 @@ export function AiConciergeDrawer({
             e.preventDefault();
             void sendMessage();
           }}
-          className="border-t border-[#E6DDD0] bg-white p-4"
+          className="border-t border-[#E6DDD0] bg-white p-3.5 sm:p-4"
         >
           <div className="flex gap-2">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask for rings, sarees, or how to connect..."
-              className="flex-1 border border-[#D8CFC2] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#14110F] focus:border-[#6B141E] focus:bg-white focus:outline-none"
+              placeholder="Ask for stone art, rings, or safety tips..."
+              className="flex-1 border border-[#D8CFC2] bg-[#FAF7F2] px-3.5 py-2.5 text-base text-[#14110F] focus:border-[#6B141E] focus:bg-white focus:outline-none sm:text-xs"
             />
             <button
               type="submit"
@@ -290,8 +284,8 @@ export function AiConciergeDrawer({
               <Send className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
-          <p className="mt-2 text-center text-[9px] tracking-[0.14em] uppercase text-[#7A7269]">
-            CONNECTIVITY PLATFORM ONLY · ALL TRANSACTIONS OCCUR OFF-PLATFORM
+          <p className="mt-2 text-center text-[9px] tracking-[0.12em] uppercase text-[#7A7269]">
+            18+ CONNECTIVITY ONLY · ZERO ON-SITE PAYMENTS OR ESCROW
           </p>
         </form>
       </div>
