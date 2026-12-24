@@ -57,3 +57,69 @@ body {
 .flip-face-back {
   transform: rotateY(180deg);
 }
+/* Smooth left-to-right processing sweep for all AI buttons & progress bars */
+@keyframes vv-shimmer-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.vv-ai-btn-loading {
+  position: relative;
+  overflow: hidden;
+}
+
+.vv-ai-btn-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.34) 50%,
+    transparent 100%
+  );
+  animation: vv-shimmer-sweep 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.vv-ai-btn-loading-light {
+  position: relative;
+  overflow: hidden;
+}
+
+.vv-ai-btn-loading-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(107, 20, 30, 0.2) 50%,
+    transparent 100%
+  );
+  animation: vv-shimmer-sweep 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.vv-ai-progress-track {
+  position: relative;
+  overflow: hidden;
+  height: 3px;
+  width: 100%;
+  background: #e6ddd0;
+}
+
+.vv-ai-progress-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, #9c7a42 0%, #6b141e 50%, #9c7a42 100%);
+  animation: vv-shimmer-sweep 1.15s ease-in-out infinite;
+}

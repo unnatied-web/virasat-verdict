@@ -6,7 +6,18 @@ export function formatINR(amount: number): string {
   }).format(Math.round(amount));
 }
 
+const DEAL_STATE_LABELS: Record<string, string> = {
+  LISTED: "Listed & Open",
+  LAB_VERIFICATION_REQUIRED: "Independent Lab Check",
+  ESCROW_LOCKED: "Private Terms Agreed",
+  ADVOCATE_HANDOFF_SCHEDULED: "In-Person Inspection",
+  OWNERSHIP_TRANSFERRED: "Off-Platform Handoff",
+};
+
 export function formatDealStateLabel(state: string): string {
+  if (DEAL_STATE_LABELS[state]) {
+    return DEAL_STATE_LABELS[state];
+  }
   return state
     .split("_")
     .map((word) => word.charAt(0) + word.slice(1).toLowerCase())

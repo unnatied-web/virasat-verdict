@@ -8,6 +8,7 @@ import {
   Eye,
   Heart,
   Landmark,
+  Loader2,
   MessageSquare,
   MousePointerClick,
   ShieldAlert,
@@ -67,6 +68,13 @@ const POLISH_TONES: PolishTone[] = [
   "Royal Auction House",
   "Craft & Heritage Depth",
   "Concise Collector Note",
+];
+
+const APPRAISAL_LOADING_STEPS = [
+  "SCANNING ARTIFACT PHOTOGRAPH...",
+  "VERIFYING CRAFT & CATEGORY MATCH...",
+  "ESTIMATING INDIAN MARKET RANGE...",
+  "SIGNING SERVER APPRAISAL TOKEN...",
 ];
 
 const DAY_LABELS = ["D-6", "D-5", "D-4", "D-3", "D-2", "Yest", "Today"];
@@ -130,6 +138,7 @@ export function SellerAtelierView({
   const [city, setCity] = useState(currentUser.city || activeCity);
   const [sellerNotes, setSellerNotes] = useState("");
   const [appraising, setAppraising] = useState(false);
+  const [appraisalStepIdx, setAppraisalStepIdx] = useState(0);
   const [appraisalError, setAppraisalError] = useState<string | null>(null);
   const [appraisal, setAppraisal] = useState<SellerAppraisal | null>(null);
 
@@ -154,6 +163,19 @@ export function SellerAtelierView({
 
   // Tab 3: Delete Confirmation
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!appraising) {
+      setAppraisalStepIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAppraisalStepIdx(
+        (prev) => (prev + 1) % APPRAISAL_LOADING_STEPS.length
+      );
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [appraising]);
 
   const handleConfirm18Plus = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,7 +259,9 @@ export function SellerAtelierView({
     }
 
     if (!imageBase64) {
-      setAppraisalError("Please upload an heirloom or artwork photograph first.");
+      setAppraisalError(
+        "Please upload an heirloom or artwork photograph first."
+      );
       return;
     }
 
@@ -846,15 +870,24 @@ export function SellerAtelierView({
                 type="button"
                 onClick={handleRunAppraisal}
                 disabled={appraising || !imageBase64}
-                className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 bg-[#14110F] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#6B141E] disabled:opacity-50"
+                className={`mt-5 flex w-full cursor-pointer items-center justify-center gap-2 bg-[#14110F] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#6B141E] disabled:opacity-60 ${
+                  appraising
+                    ? "vv-ai-btn-loading bg-[#6B141E] disabled:opacity-100"
+                    : ""
+                }`}
               >
-                <Sparkles className="h-4 w-4" strokeWidth={1.5} />
+                {appraising ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <Sparkles className="h-4 w-4" strokeWidth={1.5} />
+                )}
                 <span>
                   {appraising
-                    ? "ANALYZING WITH SELLER AGENT..."
+                    ? APPRAISAL_LOADING_STEPS[appraisalStepIdx]
                     : "RUN SELLER AI CHECK & APPRAISAL"}
                 </span>
               </button>
+              {appraising && <div className="vv-ai-progress-track mt-2" />}
             </div>
 
             <div className="border border-[#E6DDD0] bg-white p-5 sm:p-9 lg:col-span-7">
@@ -864,19 +897,43 @@ export function SellerAtelierView({
 
               {!appraisal ? (
                 <div className="flex min-h-[280px] flex-col items-center justify-center py-8 text-center sm:h-[440px]">
-                  <div className="mb-4 flex h-10 w-10 rotate-45 items-center justify-center border border-[#9C7A42]/45">
-                    <span className="-rotate-45 font-serif text-sm text-[#9C7A42]">
-                      VV
-                    </span>
-                  </div>
-                  <p className="font-serif text-xl italic text-[#14110F]">
-                    Awaiting artifact photograph
-                  </p>
-                  <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#7A7269]">
-                    Seller AI checks image-description match, issues a
-                    tamper-proof server signature, and lets you publish to the
-                    live vault.
-                  </p>
+                  {appraising ? (
+                    <div className="w-full max-w-sm border border-[#9C7A42]/45 bg-[#FAF7F2] p-5 text-left">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-medium tracking-[0.2em] uppercase text-[#6B141E]">
+                        <span className="flex items-center gap-2">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>
+                            {APPRAISAL_LOADING_STEPS[appraisalStepIdx]}
+                          </span>
+                        </span>
+                        <span className="text-[#9C7A42]">
+                          {appraisalStepIdx + 1}/
+                          {APPRAISAL_LOADING_STEPS.length}
+                        </span>
+                      </div>
+                      <div className="vv-ai-progress-track mt-3" />
+                      <p className="mt-3 text-xs italic text-[#7A7269]">
+                        Verifying authenticity cues, Indian craft lineage, and
+                        signing your listing token...
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mb-4 flex h-10 w-10 rotate-45 items-center justify-center border border-[#9C7A42]/45">
+                        <span className="-rotate-45 font-serif text-sm text-[#9C7A42]">
+                          VV
+                        </span>
+                      </div>
+                      <p className="font-serif text-xl italic text-[#14110F]">
+                        Awaiting artifact photograph
+                      </p>
+                      <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#7A7269]">
+                        Seller AI checks image-description match, issues a
+                        tamper-proof server signature, and lets you publish to
+                        the live vault.
+                      </p>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="mt-5 space-y-5">
@@ -980,9 +1037,18 @@ export function SellerAtelierView({
                         type="button"
                         onClick={handlePolishWithAI}
                         disabled={polishing}
-                        className="flex cursor-pointer items-center gap-2 border border-[#6B141E] bg-white px-4 py-2 text-[10px] tracking-[0.18em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white disabled:opacity-50"
+                        className={`flex cursor-pointer items-center gap-2 border border-[#6B141E] bg-white px-4 py-2 text-[10px] tracking-[0.18em] uppercase text-[#6B141E] hover:bg-[#6B141E] hover:text-white disabled:cursor-wait ${
+                          polishing ? "vv-ai-btn-loading-light" : ""
+                        }`}
                       >
-                        <Wand2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        {polishing ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            strokeWidth={1.75}
+                          />
+                        ) : (
+                          <Wand2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        )}
                         <span>
                           {polishing
                             ? "REFINING ENGLISH..."
@@ -1113,9 +1179,20 @@ export function SellerAtelierView({
                     type="button"
                     onClick={handlePublish}
                     disabled={isRejectedByGatekeeper || publishing}
-                    className="flex w-full cursor-pointer items-center justify-center gap-2 bg-[#6B141E] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#520F17] disabled:cursor-not-allowed disabled:opacity-50"
+                    className={`flex w-full cursor-pointer items-center justify-center gap-2 bg-[#6B141E] py-3.5 text-[11px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#520F17] disabled:cursor-not-allowed disabled:opacity-50 ${
+                      publishing
+                        ? "vv-ai-btn-loading bg-[#520F17] disabled:opacity-100"
+                        : ""
+                    }`}
                   >
-                    <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
+                    {publishing ? (
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        strokeWidth={1.75}
+                      />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
+                    )}
                     <span>
                       {publishing
                         ? "PUBLISHING SECURELY..."

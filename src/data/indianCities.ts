@@ -108,5 +108,5 @@ export function getProximityLabel(distanceKm: number): string {
   if (distanceKm === 0) return "SAME CITY · MEET IRL";
   if (distanceKm <= 250) return `${distanceKm} KM · SAME REGION`;
   if (distanceKm <= 800) return `${distanceKm} KM · REGIONAL`;
-  return `${distanceKm} KM · INSURED ESCROW`;
+  return `${distanceKm} KM · OUTSTATION · LAB CHECK ADVISED`;
 }

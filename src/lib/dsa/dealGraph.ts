@@ -1,3 +1,4 @@
+import { formatDealStateLabel } from "@/lib/format";
 import { DealState } from "@/lib/types";
 
 export const DEAL_STAGE_ORDER: DealState[] = [
@@ -30,7 +31,9 @@ export function canTransitionDeal(
   if (!validTargets.includes(to)) {
     return {
       allowed: false,
-      reason: `Blocked by DealGraph: Cannot jump directly from ${from} to ${to}.`,
+      reason: `Blocked by Safety Checklist: Complete the earlier step before jumping from "${formatDealStateLabel(
+        from
+      )}" to "${formatDealStateLabel(to)}".`,
     };
   }
 
@@ -38,7 +41,7 @@ export function canTransitionDeal(
     return {
       allowed: false,
       reason:
-        "Blocked by DealGraph: Mandatory physical lab/hallmark verification cannot be bypassed before escrow.",
+        "Blocked by Safety Checklist: Complete an independent physical lab/appraiser check before agreeing on private off-platform terms.",
     };
   }
 

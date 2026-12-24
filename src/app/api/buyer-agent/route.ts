@@ -112,9 +112,10 @@ async function fetchImageForServerAudit(
 ): Promise<{ imageBase64: string; mimeType: string } | null> {
   if (!imageUrl) return null;
 
-  const dataMatch = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(
-    imageUrl
-  );
+  const dataMatch =
+    /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(
+      imageUrl
+    );
   if (dataMatch) {
     return { mimeType: dataMatch[1], imageBase64: dataMatch[2] };
   }
@@ -187,10 +188,13 @@ export async function POST(request: Request) {
       .eq("id", listingId)
       .maybeSingle();
 
-     if (fetchError) {
+    if (fetchError) {
       console.error("[BuyerAgent] Supabase fetchError:", fetchError);
       return NextResponse.json(
-        { error: `DB error: ${fetchError.message}` },
+        {
+          error:
+            "Could not load listing details from the vault right now. Please try again in a moment.",
+        },
         { status: 500 }
       );
     }
@@ -198,12 +202,12 @@ export async function POST(request: Request) {
     if (!row) {
       return NextResponse.json(
         {
-          error: `Listing ID "${listingId}" was not found in public.listings.`,
+          error:
+            "This piece is either a showcase sample or no longer in the live vault. Buyer AI only audits live seller listings.",
         },
         { status: 400 }
       );
     }
-
 
     const cacheKey = `${row.id}:${row.asking_price_inr}:${Boolean(
       row.has_certificate
@@ -320,8 +324,13 @@ export async function POST(request: Request) {
 
     return NextResponse.json(audit);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Independent buyer audit failed.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[BuyerAgent] Unexpected error:", err);
+    return NextResponse.json(
+      {
+        error:
+          "Independent buyer audit is temporarily busy. Please try again in a few seconds.",
+      },
+      { status: 500 }
+    );
   }
 }

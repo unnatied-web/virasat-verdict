@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Scale, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Loader2, Scale, Send, Sparkles, X } from "lucide-react";
 import { formatINR } from "@/lib/format";
 import { getSupabaseAccessToken } from "@/lib/supabaseData";
 import { ArtifactListing } from "@/lib/types";
@@ -167,8 +167,9 @@ export function AiConciergeDrawer({
               <button
                 key={prompt}
                 type="button"
+                disabled={loading}
                 onClick={() => void sendMessage(prompt)}
-                className="cursor-pointer border border-[#D8CFC2] bg-white px-2.5 py-1.5 text-[10px] text-[#3A3530] transition-colors hover:border-[#6B141E] hover:text-[#6B141E]"
+                className="cursor-pointer border border-[#D8CFC2] bg-white px-2.5 py-1.5 text-[10px] text-[#3A3530] transition-colors hover:border-[#6B141E] hover:text-[#6B141E] disabled:opacity-50"
               >
                 {prompt}
               </button>
@@ -253,8 +254,12 @@ export function AiConciergeDrawer({
           })}
 
           {loading && (
-            <div className="inline-block border border-[#E6DDD0] bg-white px-4 py-2.5 text-[11px] italic text-[#7A7269]">
-              Searching vault &amp; preparing guidance...
+            <div className="w-[84%] border border-[#E6DDD0] bg-white px-4 py-3">
+              <div className="flex items-center gap-2 text-[10px] tracking-[0.18em] uppercase text-[#6B141E]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>SEARCHING VAULT &amp; GUIDANCE...</span>
+              </div>
+              <div className="vv-ai-progress-track mt-2" />
             </div>
           )}
           <div ref={bottomRef} />
@@ -279,9 +284,15 @@ export function AiConciergeDrawer({
               type="submit"
               disabled={loading || !input.trim()}
               aria-label="Send message to AI Concierge"
-              className="flex cursor-pointer items-center justify-center bg-[#6B141E] px-4 text-white transition-colors hover:bg-[#520F17] disabled:opacity-50"
+              className={`flex cursor-pointer items-center justify-center bg-[#6B141E] px-4 text-white transition-colors hover:bg-[#520F17] disabled:opacity-60 ${
+                loading ? "vv-ai-btn-loading disabled:opacity-100" : ""
+              }`}
             >
-              <Send className="h-4 w-4" strokeWidth={1.5} />
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <Send className="h-4 w-4" strokeWidth={1.5} />
+              )}
             </button>
           </div>
           <p className="mt-2 text-center text-[9px] tracking-[0.12em] uppercase text-[#7A7269]">
