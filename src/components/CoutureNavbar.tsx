@@ -230,22 +230,12 @@ export function CoutureNavbar({
               onClick={() => onRoleChange("buyer")}
               className="group flex cursor-pointer flex-col items-center"
             >
-              <svg
-                width="24"
-                height="16"
-                viewBox="0 0 26 18"
-                fill="none"
-                aria-hidden="true"
-                className="mb-1 text-[#6B141E]"
-              >
-                <path
-                  d="M13 1V15M5 5H21M5 5L2.5 10.5H7.5L5 5ZM21 5L18.5 10.5H23.5L21 5ZM9.5 15.5H16.5"
-                  stroke="currentColor"
-                  strokeWidth="1.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <img
+  src="/logo.png"
+  alt="Virasat Verdict"
+  className="mb-1 h-8 w-8 rounded-full object-cover sm:h-9 sm:w-9"
+/>
+
               <span className="whitespace-nowrap text-base font-medium tracking-[0.24em] text-[#14110F] sm:text-xl sm:tracking-[0.34em]">
                 VIRASAT VERDICT
               </span>
