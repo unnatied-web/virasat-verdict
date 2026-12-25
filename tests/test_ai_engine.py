@@ -73,3 +73,22 @@ def test_unrelated_art_piece_does_not_hallucinate_watch_or_gold_rules() -> None:
     assert "HMT-JANATA-1961" not in cited_rules
     assert "GOLD-24K-STONE" not in cited_rules
     assert graph["trust_index"] < 100
+
+
+def test_stone_idol_does_not_collide_with_stone_set_gold_or_gem_rules() -> None:
+    payload = {
+        "listing_id": "test-ganesha-stone-1",
+        "title": "A Fine Carved Grey Stone Idol of Lord Ganesha, Late 20th Century",
+        "category": "Stone Idol",
+        "era": "Late 20th Century (1988)",
+        "material": "Carved grey stone",
+        "asking_price_inr": 2250,
+        "summary": "Exquisitely rendered in dense grey stone in meditative seated posture.",
+        "provenance_note": "Acquired from a private collection dating to 1988, ready for authentication.",
+        "has_certificate": False,
+    }
+    res = client.post("/api/py/verify-claims", json=payload)
+    assert res.status_code == 200
+    cited = {c["rule_id"] for c in res.json()["claim_graph"]["claims"] if c["rule_id"]}
+    assert "GOLD-24K-STONE" not in cited
+    assert "GEM-LAB-VERIFY" not in cited

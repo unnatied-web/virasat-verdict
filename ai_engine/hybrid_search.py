@@ -113,7 +113,23 @@ class HybridHeritageRetriever:
         score = 0.0
         for tok in query_tokens:
             freq = tf.get(tok, 0)
+      def _score_bm25(self, query_tokens: list[str], idx: int) -> tuple[float, int]:
+        tf = self._doc_tf[idx]
+        doc_len = len(self._doc_tokens[idx])
+        score = 0.0
+        matched_terms = 0
+        for tok in set(query_tokens):
+            freq = tf.get(tok, 0)
             if freq == 0:
+                continue
+            matched_terms += 1
+            idf = self._idf.get(tok, 0.0)
+            denom = freq + self._k1 * (
+                1.0 - self._b + self._b * (doc_len / max(self._avg_dl, 1.0))
+            )
+            score += idf * (freq * (self._k1 + 1.0) / denom)
+        return score, matched_terms
+          if freq == 0:
                 continue
             idf = self._idf.get(tok, 0.0)
             denom = freq + self._k1 * (
@@ -131,10 +147,12 @@ class HybridHeritageRetriever:
         query_tokens = tokenize(query)
         query_vec = hash_embed(query)
 
-        bm25_scores = [
-            (idx, self._score_bm25(query_tokens, idx))
+        bm25_raw = [
+            (idx, *self._score_bm25(query_tokens, idx))
             for idx in range(len(self._rules))
         ]
+        bm25_scores = [(idx, score) for idx, score, _ in bm25_raw]
+        overlap_map = {idx: matched for idx, _, matched in bm25_raw}
         vec_scores = [
             (idx, cosine_similarity(query_vec, self._doc_vectors[idx]))
             for idx in range(len(self._rules))
@@ -160,17 +178,18 @@ class HybridHeritageRetriever:
         for idx, rule in enumerate(self._rules):
             bm25_val = bm25_map[idx]
             vec_val = vec_map[idx]
+            overlap = overlap_map[idx]
 
             # Reject weak/noise matches so irrelevant rules never inflate RRF
             if bm25_val < 0.6 and vec_val < 0.26:
                 continue
 
-            # Category gate: allow same category, universal legal rules, or strong lexical override
+            # Category gate: require multi-term lexical match before crossing categories
             if (
                 category
-                and rule.category != category
+                and rule.category.lower() != category.lower()
                 and rule.category != "Legal & Compliance"
-                and bm25_val < 2.2
+                and (bm25_val < 4.5 or overlap < 3)
             ):
                 continue
 
