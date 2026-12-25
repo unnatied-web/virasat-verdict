@@ -1,4 +1,4 @@
-from collections import Counter
+﻿from collections import Counter
 from dataclasses import dataclass
 import hashlib
 import math
@@ -107,13 +107,7 @@ class HybridHeritageRetriever:
     def get_rule_versions(self) -> dict[str, str]:
         return {r.rule_id: r.version for r in self._rules}
 
-    def _score_bm25(self, query_tokens: list[str], idx: int) -> float:
-        tf = self._doc_tf[idx]
-        doc_len = len(self._doc_tokens[idx])
-        score = 0.0
-        for tok in query_tokens:
-            freq = tf.get(tok, 0)
-      def _score_bm25(self, query_tokens: list[str], idx: int) -> tuple[float, int]:
+    def _score_bm25(self, query_tokens: list[str], idx: int) -> tuple[float, int]:
         tf = self._doc_tf[idx]
         doc_len = len(self._doc_tokens[idx])
         score = 0.0
@@ -129,14 +123,6 @@ class HybridHeritageRetriever:
             )
             score += idf * (freq * (self._k1 + 1.0) / denom)
         return score, matched_terms
-          if freq == 0:
-                continue
-            idf = self._idf.get(tok, 0.0)
-            denom = freq + self._k1 * (
-                1.0 - self._b + self._b * (doc_len / max(self._avg_dl, 1.0))
-            )
-            score += idf * (freq * (self._k1 + 1.0) / denom)
-        return score
 
     def search(
         self,
