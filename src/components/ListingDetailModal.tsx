@@ -27,6 +27,7 @@ import {
   completeAdultVerificationSupabase,
   getSupabaseAccessToken,
 } from "@/lib/supabaseData";
+import { ClaimGraphPanel } from "./ClaimGraphPanel";
 import {
   ArtifactListing,
   BuyerAudit,
@@ -963,6 +964,11 @@ export function ListingDetailModal({
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  {/* Python FastAPI Claim-Graph & Red-Team Engine */}
+                  <div className="mt-6">
+                    <ClaimGraphPanel listing={listing} />
                   </div>
 
                   {/* Primary Action Bar — Mobile Full-Width Fitted */}
