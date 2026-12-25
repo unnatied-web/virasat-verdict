@@ -2,10 +2,11 @@
 
 import { useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  Heart,
+  ChevronUp,
+  Clock,
   Landmark,
   MapPin,
   Scale,
@@ -23,6 +24,7 @@ import { ArtifactTrie } from "@/lib/dsa/trie";
 import { formatINR } from "@/lib/format";
 import { ArtifactCategory, ArtifactListing } from "@/lib/types";
 import { ArtifactFrame } from "./ArtifactFrame";
+import { VaultListingCard } from "./VaultListingCard";
 
 interface MarketplaceViewProps {
   listings: ArtifactListing[];
@@ -36,7 +38,7 @@ interface MarketplaceViewProps {
   onOpenSellerAtelier: () => void;
 }
 
-type GallerySortMode = "most_viewed" | "nearest";
+type GallerySortMode = "most_viewed" | "newest" | "nearest";
 
 const ALL_CATEGORIES: Array<"ALL" | ArtifactCategory> = [
   "ALL",
@@ -113,9 +115,15 @@ function getItemSearchKeywords(item: ArtifactListing): string {
 }
 
 function getListingViews(item: ArtifactListing): number {
-  const impressions = item.insights?.impressions ?? 0;
-  const detailViews = item.insights?.detailViews ?? 0;
-  return impressions + detailViews;
+  if (item.isSample) {
+    return (item.insights?.impressions ?? 0) + (item.insights?.detailViews ?? 0);
+  }
+  return item.insights?.detailViews ?? 0;
+}
+
+function getCreatedTimestamp(iso: string): number {
+  const ts = Date.parse(iso);
+  return Number.isNaN(ts) ? 0 : ts;
 }
 
 export function MarketplaceView({
@@ -133,6 +141,10 @@ export function MarketplaceView({
     "ALL" | ArtifactCategory
   >("ALL");
   const [sortMode, setSortMode] = useState<GallerySortMode>("most_viewed");
+  const [samplesToggleOverride, setSamplesToggleOverride] = useState<
+    boolean | null
+  >(null);
+
   const slideRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLElement>(null);
   const flippedOnceRef = useRef<Set<string>>(new Set());
@@ -156,21 +168,32 @@ export function MarketplaceView({
         item,
         distanceKm: calculateDistanceKm(activeCity, item.city),
         views: getListingViews(item),
+        createdTs: getCreatedTimestamp(item.createdAt),
       })),
     [listings, activeCity]
   );
 
-  const closestFour = useMemo(
-    () =>
-      extractClosestK(
-        enrichedListings,
-        4,
-        (a, b) => a.distanceKm - b.distanceKm
-      ),
-    [enrichedListings]
-  );
+  // Nearby carousel prioritizes actual live listings first, backfilling with samples only if < 4 live items exist
+  const closestFour = useMemo(() => {
+    const live = enrichedListings.filter(({ item }) => !item.isSample);
+    const samples = enrichedListings.filter(({ item }) => item.isSample);
 
-  const filteredListings = useMemo(() => {
+    const closestLive = extractClosestK(
+      live,
+      4,
+      (a, b) => a.distanceKm - b.distanceKm
+    );
+    if (closestLive.length >= 4) return closestLive;
+
+    const closestSamples = extractClosestK(
+      samples,
+      4 - closestLive.length,
+      (a, b) => a.distanceKm - b.distanceKm
+    );
+    return [...closestLive, ...closestSamples];
+  }, [enrichedListings]);
+
+  const { liveListings, sampleListings } = useMemo(() => {
     const tokens = searchQuery
       .toLowerCase()
       .replace(/[^a-z0-9\s]/g, " ")
@@ -206,24 +229,49 @@ export function MarketplaceView({
       }
     }
 
-    return enrichedListings
-      .filter(({ item }) => {
-        if (selectedCategory !== "ALL" && item.category !== selectedCategory) {
-          return false;
-        }
-        if (matchedIds !== null && !matchedIds.has(item.id)) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortMode === "most_viewed") {
-          if (b.views !== a.views) return b.views - a.views;
-          return a.distanceKm - b.distanceKm;
-        }
+    const filtered = enrichedListings.filter(({ item }) => {
+      if (selectedCategory !== "ALL" && item.category !== selectedCategory) {
+        return false;
+      }
+      if (matchedIds !== null && !matchedIds.has(item.id)) {
+        return false;
+      }
+      return true;
+    });
+
+    const compareEntries = (
+      a: (typeof enrichedListings)[number],
+      b: (typeof enrichedListings)[number]
+    ) => {
+      if (sortMode === "most_viewed") {
+        if (b.views !== a.views) return b.views - a.views;
+        if (b.createdTs !== a.createdTs) return b.createdTs - a.createdTs;
         return a.distanceKm - b.distanceKm;
-      });
+      }
+      if (sortMode === "newest") {
+        if (b.createdTs !== a.createdTs) return b.createdTs - a.createdTs;
+        return b.views - a.views;
+      }
+      if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
+      return b.views - a.views;
+    };
+
+    const live = filtered
+      .filter(({ item }) => !item.isSample)
+      .sort(compareEntries);
+    const samples = filtered
+      .filter(({ item }) => item.isSample)
+      .sort(compareEntries);
+
+    return { liveListings: live, sampleListings: samples };
   }, [enrichedListings, selectedCategory, searchQuery, sortMode, trie]);
+
+  const totalFilteredCount = liveListings.length + sampleListings.length;
+  // Auto-collapse showcase samples once 4+ live entries exist (user can always toggle)
+  const showSamples =
+    samplesToggleOverride !== null
+      ? samplesToggleOverride
+      : liveListings.length < 4;
 
   const scrollSlides = (direction: "left" | "right") => {
     if (!slideRef.current) return;
@@ -317,8 +365,8 @@ export function MarketplaceView({
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#7A7269]">
               Ranked in real time via Haversine distance across all Indian
-              states and capitals so you can inspect pieces locally at certified
-              assay centres before dealing independently.
+              states and capitals—live collector listings always take priority
+              so you can inspect pieces locally before dealing independently.
             </p>
             <div className="mt-7 flex items-center gap-4">
               <button
@@ -360,12 +408,24 @@ export function MarketplaceView({
                   onClick={() => onSelectListing(item)}
                   className="group min-w-[260px] max-w-[280px] flex-shrink-0 cursor-pointer snap-start"
                 >
-                  <ArtifactFrame
-                    src={item.imageUrl}
-                    alt={item.title}
-                    category={item.customCategory || item.category}
-                    aspectClass="aspect-[4/5]"
-                  />
+                  <div className="relative">
+                    <ArtifactFrame
+                      src={item.imageUrl}
+                      alt={item.title}
+                      category={item.customCategory || item.category}
+                      aspectClass="aspect-[4/5]"
+                    />
+                    {item.isSample ? (
+                      <span className="absolute left-3 top-3 bg-[#14110F]/80 px-2 py-0.5 text-[8px] tracking-[0.2em] uppercase text-[#DFC496]">
+                        SAMPLE
+                      </span>
+                    ) : (
+                      <span className="absolute left-3 top-3 inline-flex items-center gap-1 bg-[#14110F]/90 px-2 py-0.5 text-[8px] tracking-[0.2em] uppercase text-white">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        <span>LIVE</span>
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-3.5 flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
                     <span>{item.city}</span>
                     <span>{getProximityLabel(distanceKm)}</span>
@@ -377,12 +437,12 @@ export function MarketplaceView({
                     <span
                       className={`text-xs tracking-[0.12em] ${
                         item.isSample
-                          ? "font-medium uppercase text-[#6B141E]"
-                          : "text-[#14110F]"
+                          ? "font-medium uppercase text-[#7A7269]"
+                          : "font-medium text-[#14110F]"
                       }`}
                     >
                       {item.isSample
-                        ? "SAMPLE PRODUCT"
+                        ? "SHOWCASE SAMPLE"
                         : formatINR(item.askingPriceINR)}
                     </span>
                     <span className="border-b border-[#14110F] pb-0.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F]">
@@ -407,10 +467,12 @@ export function MarketplaceView({
               Private Vault
             </p>
             <p className="mt-1 text-[11px] tracking-[0.24em] uppercase text-[#7A7269]">
-              HOVER ANY LOT TO FLIP ITS CURATOR NOTE ·{" "}
+              LIVE COLLECTOR ENTRIES FIRST ·{" "}
               {sortMode === "most_viewed"
-                ? "RANKED BY MOST VIEWED ACROSS PLATFORM"
-                : `SORTED NEAREST TO ${activeCity}`}
+                ? "RANKED BY MOST VIEWS (NEWEST TIEBREAKER)"
+                : sortMode === "newest"
+                  ? "SORTED BY NEWEST ENTRIES FIRST"
+                  : `SORTED NEAREST TO ${activeCity}`}
             </p>
           </div>
 
@@ -427,6 +489,18 @@ export function MarketplaceView({
               >
                 <TrendingUp className="h-3 w-3" strokeWidth={1.5} />
                 <span>MOST VIEWED</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("newest")}
+                className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[9px] tracking-[0.2em] uppercase transition-colors ${
+                  sortMode === "newest"
+                    ? "bg-[#14110F] text-white"
+                    : "text-[#7A7269] hover:text-[#14110F]"
+                }`}
+              >
+                <Clock className="h-3 w-3" strokeWidth={1.5} />
+                <span>NEWEST</span>
               </button>
               <button
                 type="button"
@@ -471,7 +545,10 @@ export function MarketplaceView({
               <strong className="font-medium text-[#6B141E]">
                 &ldquo;{searchQuery}&rdquo;
               </strong>{" "}
-              — {filteredListings.length} lot(s) found
+              — {liveListings.length} live{" "}
+              {liveListings.length === 1 ? "entry" : "entries"} ·{" "}
+              {sampleListings.length} showcase{" "}
+              {sampleListings.length === 1 ? "sample" : "samples"}
             </span>
             <button
               type="button"
@@ -483,7 +560,7 @@ export function MarketplaceView({
           </div>
         )}
 
-        {filteredListings.length === 0 ? (
+        {totalFilteredCount === 0 ? (
           <div className="py-20 text-center">
             <p className="font-serif text-2xl italic text-[#14110F]">
               No pieces match this search in the live gallery right now.
@@ -500,137 +577,119 @@ export function MarketplaceView({
             </button>
           </div>
         ) : (
-          <div className="mt-12 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredListings.map(({ item, distanceKm, views }) => {
-              const isSaved = savedListingIds.includes(item.id);
-              const categoryLabel = item.customCategory || item.category;
+          <>
+            {/* TIER 1: ACTUAL LIVE SELLER ENTRIES (ALWAYS PRIORITIZED FIRST) */}
+            <div className="mt-12">
+              <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DF] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <h3 className="text-xs font-medium tracking-[0.26em] uppercase text-[#14110F]">
+                    LIVE COLLECTOR ENTRIES
+                  </h3>
+                  <span className="border border-[#D8CFC2] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] tracking-[0.18em] uppercase text-[#6B141E]">
+                    {liveListings.length} ACTIVE
+                  </span>
+                </div>
+                <p className="text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
+                  VERIFIED SELLER SUBMISSIONS · PRIORITIZED OVER SAMPLES
+                </p>
+              </div>
 
-              return (
-                <article
-                  key={item.id}
-                  onMouseEnter={() => handleCardHover(item.id)}
-                  onClick={() => onSelectListing(item)}
-                  className="flex cursor-pointer flex-col text-center"
-                >
-                  <div className="flip-perspective flip-group relative aspect-[3/4] w-full">
-                    <div className="flip-card-inner">
-                      <div className="flip-face overflow-hidden">
-                        <ArtifactFrame
-                          src={item.imageUrl}
-                          alt={item.title}
-                          category={categoryLabel}
-                          aspectClass="h-full w-full"
-                          priorityZoom={false}
-                        />
-                        {item.isSample ? (
-                          <span className="absolute left-3 top-3 bg-[#14110F]/85 px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-[#DFC496]">
-                            SAMPLE PRODUCT
-                          </span>
-                        ) : (
-                          item.possibleAntiquityOver100Years && (
-                            <span className="absolute left-3 top-3 bg-[#6B141E] px-2.5 py-1 text-[9px] tracking-[0.22em] uppercase text-white">
-                              ASI 100+ YR
-                            </span>
-                          )
-                        )}
-                        {item.hasCertificate && (
-                          <span className="absolute right-3 top-3 border border-[#9C7A42]/60 bg-white/90 px-2 py-0.5 text-[9px] tracking-[0.18em] uppercase text-[#14110F]">
-                            CERTIFIED
-                          </span>
-                        )}
-                        <span className="absolute bottom-3 left-3 flex items-center gap-1 bg-[#14110F]/70 px-2 py-1 text-[8px] tracking-[0.18em] uppercase text-white/95">
-                          <Eye className="h-2.5 w-2.5" strokeWidth={1.5} />
-                          <span>{views} VIEWS</span>
-                        </span>
-                        <span className="absolute bottom-3 right-3 bg-[#14110F]/65 px-2.5 py-1 text-[8px] tracking-[0.22em] uppercase text-white/90">
-                          HOVER FOR NOTE
-                        </span>
-                      </div>
+              {liveListings.length > 0 ? (
+                <div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
+                  {liveListings.map(({ item, distanceKm, views }) => (
+                    <VaultListingCard
+                      key={item.id}
+                      item={item}
+                      distanceKm={distanceKm}
+                      views={views}
+                      isSaved={savedListingIds.includes(item.id)}
+                      onHover={handleCardHover}
+                      onSelect={onSelectListing}
+                      onToggleSave={onToggleSave}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-between gap-4 border border-dashed border-[#D8CFC2] bg-[#FAF7F2] px-6 py-8 text-center sm:flex-row sm:text-left">
+                  <div>
+                    <p className="font-serif text-xl text-[#14110F]">
+                      No live collector entries in{" "}
+                      {selectedCategory === "ALL"
+                        ? "this view"
+                        : selectedCategory}{" "}
+                      yet.
+                    </p>
+                    <p className="mt-1 text-xs text-[#7A7269]">
+                      Every real seller upload appears right here at the top of
+                      the vault, ranked by most views.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenSellerAtelier}
+                    className="cursor-pointer whitespace-nowrap border border-[#6B141E] bg-[#6B141E] px-5 py-2.5 text-[10px] tracking-[0.22em] uppercase text-white transition-colors hover:bg-[#14110F] hover:border-[#14110F]"
+                  >
+                    PUBLISH FIRST ENTRY
+                  </button>
+                </div>
+              )}
+            </div>
 
-                      <div className="flip-face flip-face-back flex flex-col justify-between border border-[#9C7A42]/50 bg-[#FAF7F2] p-6 text-left">
-                        <div>
-                          <div className="flex items-center justify-between text-[9px] tracking-[0.22em] uppercase text-[#9C7A42]">
-                            <span>{item.era}</span>
-                            <span>{item.city}</span>
-                          </div>
-                          <h4 className="mt-2 font-serif text-xl leading-snug text-[#14110F]">
-                            {item.title}
-                          </h4>
-                          <div className="my-3 h-px w-10 bg-[#6B141E]/40" />
-                          <p className="font-serif text-sm italic leading-relaxed text-[#14110F]/90 line-clamp-4">
-                            {item.summary}
-                          </p>
-                          <p className="mt-3 text-[11px] leading-relaxed text-[#7A7269] line-clamp-2">
-                            <strong className="font-medium text-[#14110F]">
-                              Craft:
-                            </strong>{" "}
-                            {item.material}
-                          </p>
-                          {item.isSample && (
-                            <p className="mt-2 text-[9px] font-medium tracking-[0.18em] uppercase text-[#6B141E]">
-                              GALLERY SHOWCASE · NOT FOR SALE
-                            </p>
-                          )}
-                          {item.sellerShopName && !item.isSample && (
-                            <p className="mt-2 text-[10px] tracking-[0.16em] uppercase text-[#6B141E]">
-                              HOUSE: {item.sellerShopName}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between border-t border-[#E6DDD0] pt-4">
-                          <span className="border-b border-[#6B141E] pb-0.5 text-[10px] tracking-[0.2em] uppercase text-[#6B141E]">
-                            OPEN DOSSIER
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleSave(item.id);
-                            }}
-                            aria-label="Save heirloom"
-                            className={`flex cursor-pointer items-center gap-1 border px-2.5 py-1 text-[9px] tracking-[0.18em] uppercase transition-colors ${
-                              isSaved
-                                ? "border-[#6B141E] bg-[#6B141E] text-white"
-                                : "border-[#D8CFC2] bg-white text-[#14110F] hover:border-[#6B141E]"
-                            }`}
-                          >
-                            <Heart
-                              className="h-3 w-3"
-                              fill={isSaved ? "currentColor" : "none"}
-                              strokeWidth={1.5}
-                            />
-                            <span>{isSaved ? "SAVED" : "SAVE"}</span>
-                          </button>
-                        </div>
-                      </div>
+            {/* TIER 2: CURATED SHOWCASE SAMPLES (CLEARLY SEPARATED BELOW) */}
+            {sampleListings.length > 0 && (
+              <div className="mt-20 border-t border-[#EFE9DF] pt-12">
+                <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h3 className="text-xs font-medium tracking-[0.26em] uppercase text-[#7A7269]">
+                        CURATED SHOWCASE SAMPLES
+                      </h3>
+                      <span className="border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] tracking-[0.18em] uppercase text-[#7A7269]">
+                        {sampleListings.length} REFERENCE
+                      </span>
                     </div>
+                    <p className="mt-1 font-serif text-sm italic text-[#7A7269]">
+                      Editorial demonstration pieces illustrating AI appraisal
+                      dossiers — not live items for sale.
+                    </p>
                   </div>
 
-                  <p className="mt-4 text-[10px] tracking-[0.22em] uppercase text-[#7A7269]">
-                    {categoryLabel} · {item.city}
-                  </p>
-                  <h3 className="mt-1.5 font-serif text-xl font-normal leading-snug text-[#14110F] transition-colors hover:text-[#6B141E]">
-                    {item.title}
-                  </h3>
-                  <p
-                    className={`mt-1 text-xs tracking-[0.14em] ${
-                      item.isSample
-                        ? "font-medium uppercase text-[#6B141E]"
-                        : "text-[#14110F]"
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => setSamplesToggleOverride(!showSamples)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 border border-[#D8CFC2] px-4 py-2 text-[10px] tracking-[0.2em] uppercase text-[#14110F] transition-colors hover:border-[#6B141E] hover:text-[#6B141E]"
                   >
-                    {item.isSample
-                      ? "SAMPLE PRODUCT"
-                      : formatINR(item.askingPriceINR)}
-                  </p>
-                  <p className="mt-1 text-[10px] tracking-[0.18em] uppercase text-[#9C7A42]">
-                    {getProximityLabel(distanceKm)}
-                  </p>
-                </article>
-              );
-            })}
-          </div>
+                    <span>
+                      {showSamples ? "HIDE SAMPLES" : "SHOW SAMPLES"}
+                    </span>
+                    {showSamples ? (
+                      <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+
+                {showSamples && (
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
+                    {sampleListings.map(({ item, distanceKm, views }) => (
+                      <VaultListingCard
+                        key={item.id}
+                        item={item}
+                        distanceKm={distanceKm}
+                        views={views}
+                        isSaved={savedListingIds.includes(item.id)}
+                        onHover={handleCardHover}
+                        onSelect={onSelectListing}
+                        onToggleSave={onToggleSave}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
 

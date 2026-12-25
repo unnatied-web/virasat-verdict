@@ -202,17 +202,39 @@ export default function HomePage() {
     }, 80);
   };
 
-  const handleSelectListing = (
+    const handleSelectListing = (
     item: ArtifactListing,
     tab: "dossier" | "messages" = "dossier"
   ) => {
-    setListings((prev) => recordListingMetric(prev, item.id, "detailViews"));
-    if (isSupabaseConfigured && !item.isSample) {
-      void incrementMetricInSupabase(item.id, "detailViews");
+    const viewStorageKey = "vv_viewed_listing_ids";
+    let shouldCountView = true;
+
+    try {
+      const raw = window.sessionStorage.getItem(viewStorageKey);
+      const viewed: string[] = raw ? JSON.parse(raw) : [];
+      if (viewed.includes(item.id)) {
+        shouldCountView = false;
+      } else {
+        window.sessionStorage.setItem(
+          viewStorageKey,
+          JSON.stringify([...viewed, item.id])
+        );
+      }
+    } catch {
+      // Fallback if sessionStorage is unavailable
     }
+
+    if (shouldCountView) {
+      setListings((prev) => recordListingMetric(prev, item.id, "detailViews"));
+      if (isSupabaseConfigured && !item.isSample) {
+        void incrementMetricInSupabase(item.id, "detailViews");
+      }
+    }
+
     setModalInitialTab(tab);
     setSelectedListingId(item.id);
   };
+
 
   const handleFlipListing = (listingId: string) => {
     const target = listings.find((l) => l.id === listingId);
