@@ -122,7 +122,12 @@ class HybridHeritageRetriever:
             score += idf * (freq * (self._k1 + 1.0) / denom)
         return score
 
-    def search(self, query: str, top_k: int = 3) -> list[RetrievalHit]:
+    def search(
+        self,
+        query: str,
+        top_k: int = 3,
+        category: str | None = None,
+    ) -> list[RetrievalHit]:
         query_tokens = tokenize(query)
         query_vec = hash_embed(query)
 
@@ -153,11 +158,28 @@ class HybridHeritageRetriever:
         hits: list[RetrievalHit] = []
 
         for idx, rule in enumerate(self._rules):
-            if bm25_map[idx] <= 0.0 and vec_map[idx] < 0.08:
+            bm25_val = bm25_map[idx]
+            vec_val = vec_map[idx]
+
+            # Reject weak/noise matches so irrelevant rules never inflate RRF
+            if bm25_val < 0.6 and vec_val < 0.26:
                 continue
-            rrf = (1.0 / (self._rrf_k + bm25_ranks[idx])) + (
-                1.0 / (self._rrf_k + vec_ranks[idx])
-            )
+
+            # Category gate: allow same category, universal legal rules, or strong lexical override
+            if (
+                category
+                and rule.category != category
+                and rule.category != "Legal & Compliance"
+                and bm25_val < 2.2
+            ):
+                continue
+
+            rrf = 0.0
+            if bm25_val > 0.0:
+                rrf += 1.0 / (self._rrf_k + bm25_ranks[idx])
+            if vec_val >= 0.15:
+                rrf += 1.0 / (self._rrf_k + vec_ranks[idx])
+
             hits.append(
                 RetrievalHit(
                     rule_id=rule.rule_id,
@@ -165,8 +187,8 @@ class HybridHeritageRetriever:
                     title=rule.title,
                     text=rule.text,
                     verification_standard=rule.verification_standard,
-                    bm25_score=round(bm25_map[idx], 4),
-                    vector_score=round(vec_map[idx], 4),
+                    bm25_score=round(bm25_val, 4),
+                    vector_score=round(vec_val, 4),
                     rrf_score=round(rrf, 5),
                 )
             )

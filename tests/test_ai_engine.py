@@ -52,3 +52,24 @@ def test_health_and_redteam_endpoints() -> None:
     rt = client.get("/api/py/redteam/run")
     assert rt.status_code == 200
     assert rt.json()["overall_pass"] is True
+
+
+def test_unrelated_art_piece_does_not_hallucinate_watch_or_gold_rules() -> None:
+    payload = {
+        "listing_id": "test-stone-carving-1",
+        "title": "Hand-Carved Sandstone Courtyard Relief",
+        "category": "Art & Curios",
+        "era": "Late 20th Century",
+        "material": "Carved sandstone",
+        "asking_price_inr": 15000,
+        "summary": "Decorative hand-carved sandstone panel in good condition.",
+        "provenance_note": "Acquired from a local Rajasthan stone artisan studio.",
+        "has_certificate": False,
+    }
+    res = client.post("/api/py/verify-claims", json=payload)
+    assert res.status_code == 200
+    graph = res.json()["claim_graph"]
+    cited_rules = {c["rule_id"] for c in graph["claims"] if c["rule_id"]}
+    assert "HMT-JANATA-1961" not in cited_rules
+    assert "GOLD-24K-STONE" not in cited_rules
+    assert graph["trust_index"] < 100

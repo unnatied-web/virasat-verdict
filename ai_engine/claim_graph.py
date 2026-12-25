@@ -154,6 +154,12 @@ def _check_contradictions(
                 "High-value precious metal/gemstone listing (>= INR 25,000) has no IGI/GIA/BIS lab certificate attached.",
                 "GEM-LAB-VERIFY",
             )
+        if not item.has_certificate:
+            return (
+                "UNSUPPORTED",
+                "No independent lab or provenance certificate is attached; request documentation and verify physically before payment.",
+                top_hit.rule_id if top_hit else None,
+            )
         if len(item.provenance_note.strip()) < 25:
             return (
                 "UNSUPPORTED",
@@ -161,7 +167,7 @@ def _check_contradictions(
                 top_hit.rule_id if top_hit else None,
             )
 
-    if top_hit and top_hit.rrf_score >= 0.015:
+    if top_hit and (top_hit.bm25_score >= 1.0 or top_hit.vector_score >= 0.28):
         return (
             "SUPPORTED",
             f"Consistent with {top_hit.title}; verify physically via {top_hit.verification_standard}.",
@@ -169,7 +175,7 @@ def _check_contradictions(
         )
     return (
         "UNSUPPORTED",
-        "No direct statutory rule contradiction found, but independent physical inspection is still required.",
+        "No category-specific statutory rule matched this claim; independent physical appraisal is recommended.",
         top_hit.rule_id if top_hit else None,
     )
 
@@ -238,7 +244,11 @@ class ClaimGraphEngine:
         rule_deps: dict[str, str] = {}
 
         for idx, (ctype, statement) in enumerate(atomic_claims, start=1):
-            hits = self._retriever.search(f"{item.category} {statement}", top_k=3)
+            hits = self._retriever.search(
+                f"{item.category} {statement}",
+                top_k=3,
+                category=item.category,
+            )
             top_hit = hits[0] if hits else None
             status, reason, matched_rule_id = _check_contradictions(
                 ctype, full_text, item, top_hit
