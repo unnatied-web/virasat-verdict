@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+﻿from dataclasses import dataclass, field
 import hashlib
 import re
 from ai_engine.hybrid_search import HybridHeritageRetriever, RetrievalHit
@@ -65,6 +65,12 @@ def _check_contradictions(
     earliest_year = _extract_earliest_year(f"{item.era} {item.title} {item.provenance_note}")
 
     if claim_type == "ERA_LEGAL":
+        if any(k in lower for k in ("ivory", "elephant tusk", "shahtoosh", "rhino horn", "tortoise shell", "tortoiseshell")):
+            return (
+                "CONTRADICTED",
+                "Trade or transfer of ivory, shahtoosh, rhino horn, or scheduled wildlife derivatives is strictly prohibited under India's Wildlife Protection Act (1972), regardless of age.",
+                "WPA-1972-WILDLIFE",
+            )
         is_old = (earliest_year is not None and earliest_year <= 1926) or any(
             k in lower for k in ("100+ year", "150 year", "200 year", "chola", "18th century", "19th century")
         )
@@ -114,6 +120,24 @@ def _check_contradictions(
                 "CONTRADICTED",
                 "Claims authentic Banarasi weave alongside powerloom/synthetic fabric, contradicting Banarasi GI #99 handloom silk standards.",
                 "BANARASI-GI-99",
+            )
+        if "pashmina" in lower and any(k in lower for k in ("viscose", "acrylic", "polyester", "synthetic", "machine-made", "machine made")):
+            return (
+                "CONTRADICTED",
+                "Claims authentic Kashmiri Pashmina with synthetic/viscose or machine-made fabric, contradicting GI #46 Changthangi hand-spun wool standards.",
+                "PASHMINA-GI-46",
+            )
+        if any(k in lower for k in ("stone idol", "stone sculpture", "carved stone", "sandstone", "soapstone", "granite")) and any(k in lower for k in ("resin", "cement", "concrete", "plaster", "mold cast", "mould cast", "fiberglass")):
+            return (
+                "CONTRADICTED",
+                "Claims hand-carved heritage stone alongside resin, cement, plaster, or molded construction, contradicting authentic carved stone standards.",
+                "STONE-SCULPTURE-CARVE",
+            )
+        if any(k in lower for k in ("miniature", "pichwai", "wasli")) and any(k in lower for k in ("inkjet", "digital print", "offset print", "halftone", "laser print")):
+            return (
+                "CONTRADICTED",
+                "Claims traditional hand-painted miniature art alongside digital/inkjet/halftone printing, contradicting natural pigment brushwork norms.",
+                "MINIATURE-PIGMENT-MS",
             )
         if ("chola" in lower or "temple bronze" in lower) and any(k in lower for k in ("hollow", "resin", "machine cast", "welded")):
             return (

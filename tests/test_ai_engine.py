@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+﻿from fastapi.testclient import TestClient
 from ai_engine.hybrid_search import HybridHeritageRetriever
 from ai_engine.knowledge_base import DEFAULT_HERITAGE_RULES
 from ai_engine.main import app
@@ -48,7 +48,9 @@ def test_verify_claims_endpoint_flags_contradiction_and_caches() -> None:
 
 
 def test_health_and_redteam_endpoints() -> None:
-    assert client.get("/api/py/health").status_code == 200
+    health = client.get("/api/py/health")
+    assert health.status_code == 200
+    assert health.json()["rules_loaded"] >= 15
     rt = client.get("/api/py/redteam/run")
     assert rt.status_code == 200
     assert rt.json()["overall_pass"] is True
@@ -75,7 +77,7 @@ def test_unrelated_art_piece_does_not_hallucinate_watch_or_gold_rules() -> None:
     assert graph["trust_index"] < 100
 
 
-def test_stone_idol_does_not_collide_with_stone_set_gold_or_gem_rules() -> None:
+def test_stone_idol_cites_stone_rule_and_blocks_gold_and_gem_rules() -> None:
     payload = {
         "listing_id": "test-ganesha-stone-1",
         "title": "A Fine Carved Grey Stone Idol of Lord Ganesha, Late 20th Century",
@@ -83,12 +85,32 @@ def test_stone_idol_does_not_collide_with_stone_set_gold_or_gem_rules() -> None:
         "era": "Late 20th Century (1988)",
         "material": "Carved grey stone",
         "asking_price_inr": 2250,
-        "summary": "Exquisitely rendered in dense grey stone in meditative seated posture.",
-        "provenance_note": "Acquired from a private collection dating to 1988, ready for authentication.",
+        "summary": "Exquisitely rendered in a dense grey stone, this contemplative idol captures Lord Ganesha in a traditional meditative seated posture. The surface reveals masterly hand-carved detailing that honors classical iconographic canons with quiet devotion and artistic precision.",
+        "provenance_note": "Acquired from a private collection dating to 1988, presenting verified late 20th-century craftsmanship and ready for further authentication.",
         "has_certificate": False,
     }
     res = client.post("/api/py/verify-claims", json=payload)
     assert res.status_code == 200
     cited = {c["rule_id"] for c in res.json()["claim_graph"]["claims"] if c["rule_id"]}
+    assert "STONE-SCULPTURE-CARVE" in cited
     assert "GOLD-24K-STONE" not in cited
     assert "GEM-LAB-VERIFY" not in cited
+
+
+def test_wildlife_protection_act_blocks_ivory_heirloom_trade() -> None:
+    payload = {
+        "listing_id": "test-ivory-1",
+        "title": "Antique Carved Elephant Ivory Figurine",
+        "category": "Art & Curios",
+        "era": "1920s",
+        "material": "Natural elephant ivory",
+        "asking_price_inr": 45000,
+        "summary": "Inherited family ivory carving.",
+        "provenance_note": "Kept in family collection since 1924.",
+        "has_certificate": False,
+    }
+    res = client.post("/api/py/verify-claims", json=payload)
+    assert res.status_code == 200
+    graph = res.json()["claim_graph"]
+    assert graph["contradiction_count"] >= 1
+    assert any(c["rule_id"] == "WPA-1972-WILDLIFE" and c["status"] == "CONTRADICTED" for c in graph["claims"])

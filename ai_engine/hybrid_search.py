@@ -11,6 +11,65 @@ STOPWORDS = {
     "to", "for", "with", "and", "or", "by", "from", "at", "this", "that",
 }
 
+# Hard domain-anchor gate: prevents polysemy collisions (e.g., "stone idol" -> "stone-set 24K gold")
+RULE_DOMAIN_ANCHORS: dict[str, set[str]] = {
+    "GOLD-24K-STONE": {
+        "gold", "24k", "22k", "18k", "kundan", "polki", "jadau", "jewellery",
+        "jewelry", "haar", "necklace", "bangle", "ring", "earring", "jhumka",
+        "jhumkas", "carat", "karat", "hallmark",
+    },
+    "BIS-HUID-2021": {
+        "gold", "silver", "huid", "bis", "hallmark", "hallmarked", "jewellery",
+        "jewelry", "22k", "24k", "18k", "916", "kundan", "jadau",
+    },
+    "GEM-LAB-VERIFY": {
+        "gem", "gemstone", "gemstones", "ruby", "rubies", "emerald", "sapphire",
+        "diamond", "polki", "pearl", "igi", "gia", "gii", "jewellery",
+        "jewelry", "jhumka", "jhumkas", "haar", "carat",
+    },
+    "HMT-JANATA-1961": {
+        "hmt", "janata", "watch", "wristwatch", "timepiece", "horology",
+        "caliber", "dial", "quartz", "movement",
+    },
+    "VICTORIA-COIN-1840": {
+        "coin", "coins", "rupee", "rupees", "mohur", "anna", "victoria",
+        "numismatic", "numismatics", "mint", "minted", "currency",
+    },
+    "BANARASI-GI-99": {
+        "banarasi", "saree", "sari", "silk", "zari", "brocade", "handloom",
+        "powerloom", "weave", "textile", "textiles", "dupatta", "lehenga", "katan",
+    },
+    "CHOLA-BRONZE-CAST": {
+        "bronze", "bronzes", "chola", "panchaloha", "nataraja", "wax",
+        "brass", "copper", "alloy", "metal",
+    },
+    "DOKRA-NONFERROUS": {
+        "dokra", "dhokra", "bastar", "tribal", "brass", "metalcraft", "bell",
+    },
+    "BIDRI-ALLOY-GI170": {
+        "bidri", "bidriware", "bidar", "zinc", "inlay", "koftgari", "aftaba",
+        "surahi", "hookah",
+    },
+    "STONE-SCULPTURE-CARVE": {
+        "idol", "idols", "sculpture", "sculptures", "statue", "sandstone",
+        "granite", "basalt", "soapstone", "marble", "carved", "carving",
+        "ganesha", "shiva", "vishnu", "buddha", "relief",
+    },
+    "MINIATURE-PIGMENT-MS": {
+        "painting", "paintings", "miniature", "manuscript", "manuscripts",
+        "wasli", "pichwai", "mughal", "pahari", "rajasthani", "pigment", "scroll",
+    },
+    "PASHMINA-GI-46": {
+        "pashmina", "kashmiri", "shawl", "shawls", "kani", "changthangi", "jamawar",
+    },
+    "TANJORE-GOLD-FOIL": {
+        "tanjore", "thanjavur", "gesso", "mysore",
+    },
+    "WPA-1972-WILDLIFE": {
+        "ivory", "tusk", "shahtoosh", "tortoiseshell", "rhino", "wildlife", "antelope",
+    },
+}
+
 
 @dataclass(frozen=True)
 class RetrievalHit:
@@ -131,6 +190,7 @@ class HybridHeritageRetriever:
         category: str | None = None,
     ) -> list[RetrievalHit]:
         query_tokens = tokenize(query)
+        query_token_set = set(query_tokens)
         query_vec = hash_embed(query)
 
         bm25_raw = [
@@ -165,6 +225,11 @@ class HybridHeritageRetriever:
             bm25_val = bm25_map[idx]
             vec_val = vec_map[idx]
             overlap = overlap_map[idx]
+
+            # Hard domain-anchor gate: block domain rules if no domain entity is present
+            anchors = RULE_DOMAIN_ANCHORS.get(rule.rule_id)
+            if anchors and not (query_token_set & anchors):
+                continue
 
             # Reject weak/noise matches so irrelevant rules never inflate RRF
             if bm25_val < 0.6 and vec_val < 0.26:

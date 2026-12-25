@@ -144,3 +144,94 @@ DEFAULT_HERITAGE_RULES: tuple[HeritageRule, ...] = (
         tags=("ruby", "emerald", "diamond", "polki", "gemstone", "certificate", "igi", "gia"),
     ),
 )
+
+
+DEFAULT_HERITAGE_RULES = DEFAULT_HERITAGE_RULES + (
+    HeritageRule(
+        rule_id="STONE-SCULPTURE-CARVE",
+        version="1.0",
+        category="Stone Idol",
+        title="Indian Stone Sculpture & Idol Carving Authenticity",
+        text=(
+            "Authentic hand-carved Indian stone idols (granite, basalt, soapstone, "
+            "sandstone, marble) exhibit natural mineral grain, tool/chisel marks, "
+            "and aged patina rather than mold seams, air bubbles, or cast resin, "
+            "cement, or plaster filler. Sculptures over 100 years old fall under "
+            "ASI registration rules."
+        ),
+        verification_standard="Petrographic Surface & Chisel-Mark Inspection (ASI / Art Appraiser)",
+        tags=(
+            "stone", "idol", "sculpture", "ganesha", "statue", "sandstone",
+            "granite", "basalt", "soapstone", "marble", "carved", "carving",
+            "resin", "cement", "plaster", "temple",
+        ),
+    ),
+    HeritageRule(
+        rule_id="MINIATURE-PIGMENT-MS",
+        version="1.0",
+        category="Paintings & Manuscripts",
+        title="Indian Miniature Painting & 75-Year Manuscript Standard",
+        text=(
+            "Authentic Rajasthani, Pahari, Mughal, and Deccan miniature paintings "
+            "use natural mineral pigments and fine brushwork on hand-burnished "
+            "wasli paper, never CMYK halftone dots or digital inkjet prints. "
+            "Manuscripts over 75 years old are regulated antiquities under ASI 1972."
+        ),
+        verification_standard="10x Loupe Pigment & Wasli Paper Fiber Inspection",
+        tags=(
+            "painting", "miniature", "manuscript", "wasli", "pichwai",
+            "mughal", "pahari", "rajasthani", "pigment", "inkjet", "halftone",
+        ),
+    ),
+    HeritageRule(
+        rule_id="PASHMINA-GI-46",
+        version="1.0",
+        category="Heritage Textiles",
+        title="Kashmiri Pashmina GI #46 Hand-Spun Wool Standard",
+        text=(
+            "Genuine GI-tagged Kashmiri Pashmina is hand-spun and hand-woven from "
+            "Changthangi goat undercoat (12-16 microns) and carries a Craft "
+            "Development Institute (CDI) GI secure label. Viscose, acrylic, "
+            "polyester, or machine-loomed blends contradict authentic Pashmina."
+        ),
+        verification_standard="CDI Srinagar GI Label & Microscopic Fiber Micron Assay",
+        tags=(
+            "pashmina", "kashmiri", "shawl", "kani", "wool", "changthangi",
+            "jamawar", "viscose", "acrylic", "polyester",
+        ),
+    ),
+    HeritageRule(
+        rule_id="TANJORE-GOLD-FOIL",
+        version="1.0",
+        category="Paintings & Manuscripts",
+        title="Thanjavur (Tanjore) Painting GI #71 Gold Foil & Gesso Standard",
+        text=(
+            "Authentic GI-certified Thanjavur paintings apply 22K gold leaf over "
+            "embossed chalk-powder (gesso) relief on jackfruit or teak wood boards "
+            "with Jaipur glass stones, rather than plastic foil, metallic paint, "
+            "or printed gold stickers."
+        ),
+        verification_standard="Gesso Relief & 22K Gold-Leaf Surface Inspection",
+        tags=(
+            "tanjore", "thanjavur", "gesso", "mysore", "gold", "foil",
+            "painting", "teak", "jackfruit",
+        ),
+    ),
+    HeritageRule(
+        rule_id="WPA-1972-WILDLIFE",
+        version="1.0",
+        category="Legal & Compliance",
+        title="Wildlife Protection Act (1972) - Ivory & Shahtoosh Prohibition",
+        text=(
+            "Sale, trade, or transfer of elephant ivory, shahtoosh (Tibetan "
+            "antelope wool), rhino horn, tortoise shell, and scheduled wildlife "
+            "derivatives is strictly prohibited in India under the Wildlife "
+            "Protection Act (1972), regardless of age or heirloom provenance."
+        ),
+        verification_standard="Zero-Tolerance Statutory Block (WCCB / WPA 1972)",
+        tags=(
+            "ivory", "tusk", "shahtoosh", "tortoiseshell", "horn", "wildlife",
+            "antelope", "banned", "prohibited",
+        ),
+    ),
+)
