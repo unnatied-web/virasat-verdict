@@ -1,6 +1,6 @@
 import { GoogleGenAI, Schema, ThinkingLevel } from "@google/genai";
 
-export interface VisionJsonRequest {
+interface VisionJsonRequest {
   systemInstruction: string;
   userPrompt: string;
   responseSchema: Schema;
@@ -9,7 +9,7 @@ export interface VisionJsonRequest {
   temperature?: number;
 }
 
-export interface VisionJsonResult<T> {
+interface VisionJsonResult<T> {
   data: T;
   providerUsed: string;
 }

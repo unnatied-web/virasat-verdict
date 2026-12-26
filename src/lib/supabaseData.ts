@@ -12,7 +12,7 @@ import {
   UserAccount,
 } from "@/lib/types";
 
-export type SignUpResult =
+type SignUpResult =
   | { status: "signed_in"; user: UserAccount }
   | { status: "confirmation_required"; email: string };
 

@@ -1,6 +1,6 @@
 import { ArtifactCategory, ArtifactListing } from "@/lib/types";
 
-export interface EditorialPillar {
+interface EditorialPillar {
   category: ArtifactCategory;
   eyebrow: string;
   subtitle: string;

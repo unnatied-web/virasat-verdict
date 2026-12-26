@@ -4,7 +4,7 @@ import { ArtifactCategory } from "@/lib/types";
 
 const RATE_BUCKETS = new Map<string, { count: number; resetAt: number }>();
 
-export interface VerifiedAppraisalPayload {
+interface VerifiedAppraisalPayload {
   userId: string;
   category: ArtifactCategory;
   customCategory?: string;
@@ -50,7 +50,7 @@ export function getSupabaseAdminClient(): SupabaseClient {
   });
 }
 
-export function getSupabaseAnonServerClient(): SupabaseClient {
+function getSupabaseAnonServerClient(): SupabaseClient {
   return createClient(getSupabaseUrl(), getSupabasePublicKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -82,7 +82,7 @@ export function calculateAgeFromDob(dobString: string): number | null {
   return age;
 }
 
-export function isUserVerifiedAdult(user: User): boolean {
+function isUserVerifiedAdult(user: User): boolean {
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
   if (meta.adult_verified === true) {
     if (typeof meta.date_of_birth === "string") {

@@ -26,7 +26,7 @@ export type ShouldBuyLabel =
   | "PROCEED_WITH_CAUTION"
   | "AVOID_OR_NEGOTIATE";
 
-export type KycIdType = "EMAIL_VERIFIED" | "PAN" | "AADHAAR" | "PASSPORT";
+type KycIdType = "EMAIL_VERIFIED" | "PAN" | "AADHAAR" | "PASSPORT";
 
 export interface CityCoords {
   name: string;

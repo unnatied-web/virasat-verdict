@@ -1,4 +1,4 @@
-export interface CompressedImagePayload {
+interface CompressedImagePayload {
   dataUrl: string;
   base64: string;
   mimeType: string;
@@ -51,7 +51,7 @@ export async function compressImageFile(
   });
 }
 
-export async function imageUrlToPayload(
+async function imageUrlToPayload(
   imageUrl: string
 ): Promise<{ base64: string; mimeType: string } | null> {
   if (imageUrl.startsWith("data:")) {

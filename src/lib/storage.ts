@@ -3,7 +3,7 @@ import { ArtifactInsights, ArtifactListing, DealState } from "@/lib/types";
 
 const STORAGE_KEY = "virasat_verdict_vault_v2";
 
-export function getDefaultInsights(listingId: string): ArtifactInsights {
+function getDefaultInsights(listingId: string): ArtifactInsights {
   const seed = listingId
     .split("")
     .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
@@ -53,7 +53,7 @@ export function loadListings(): ArtifactListing[] {
   }
 }
 
-export function saveListings(listings: ArtifactListing[]): void {
+function saveListings(listings: ArtifactListing[]): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(listings));

@@ -1,6 +1,6 @@
 import { CityCoords } from "@/lib/types";
 
-export const INDIAN_CITIES: Record<string, CityCoords> = {
+const INDIAN_CITIES: Record<string, CityCoords> = {
   // 28 State Capitals
   Amaravati: { name: "Amaravati", state: "Andhra Pradesh", lat: 16.5062, lng: 80.648 },
   Itanagar: { name: "Itanagar", state: "Arunachal Pradesh", lat: 27.0844, lng: 93.6053 },

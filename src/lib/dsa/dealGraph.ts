@@ -1,7 +1,7 @@
 import { formatDealStateLabel } from "@/lib/format";
 import { DealState } from "@/lib/types";
 
-export const DEAL_STAGE_ORDER: DealState[] = [
+const DEAL_STAGE_ORDER: DealState[] = [
   "LISTED",
   "LAB_VERIFICATION_REQUIRED",
   "ESCROW_LOCKED",
@@ -17,7 +17,7 @@ const ADJACENCY_MAP: Record<DealState, DealState[]> = {
   OWNERSHIP_TRANSFERRED: [],
 };
 
-export interface TransitionResult {
+interface TransitionResult {
   allowed: boolean;
   reason?: string;
 }

@@ -31,7 +31,7 @@ const SEED_MESSAGES: DirectMessage[] = [
   },
 ];
 
-export function loadUsers(): UserAccount[] {
+function loadUsers(): UserAccount[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(USERS_KEY);
@@ -98,7 +98,7 @@ export function registerOrSignInUser(input: {
   return newUser;
 }
 
-export function updateUserAccount(updated: UserAccount): UserAccount {
+function updateUserAccount(updated: UserAccount): UserAccount {
   const users = loadUsers();
   const nextUsers = users.map((u) => (u.id === updated.id ? updated : u));
   saveUsers(nextUsers);
@@ -172,7 +172,7 @@ export function appendDirectMessage(
   return updated;
 }
 
-export function maskKycNumber(idNumber: string): string {
+function maskKycNumber(idNumber: string): string {
   const cleaned = idNumber.replace(/\s+/g, "").toUpperCase();
   if (cleaned.length <= 4) return "••••";
   return `${"•".repeat(Math.max(4, cleaned.length - 4))}${cleaned.slice(-4)}`;

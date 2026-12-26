@@ -1,13 +1,13 @@
 import { ArtifactListing } from "@/lib/types";
 
-export interface GuardrailPayload {
+interface GuardrailPayload {
   blocked: boolean;
   risk_score: number;
   flags: string[];
   sanitized_text: string;
 }
 
-export interface ClaimNodePayload {
+interface ClaimNodePayload {
   claim_id: string;
   claim_type: string;
   statement: string;
@@ -19,7 +19,7 @@ export interface ClaimNodePayload {
   rrf_score: number;
 }
 
-export interface ClaimGraphPayload {
+interface ClaimGraphPayload {
   listing_id: string;
   trust_index: number;
   contradiction_count: number;
@@ -37,7 +37,7 @@ export interface VerifyClaimsResponse {
   latency_ms: number;
 }
 
-export interface RedTeamCasePayload {
+interface RedTeamCasePayload {
   case_id: string;
   category: string;
   passed: boolean;
