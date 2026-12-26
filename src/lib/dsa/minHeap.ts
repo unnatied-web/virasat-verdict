@@ -1,4 +1,4 @@
-export class MinHeap<T> {
+class MinHeap<T> {
   private readonly heap: T[] = [];
   private readonly compare: (a: T, b: T) => number;
 
