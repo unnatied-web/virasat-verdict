@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { Schema, Type } from "@google/genai";
 import { generateVisionJson } from "@/lib/aiProvider";
 import {
-  checkRateLimit,
   getSupabaseAdminClient,
-  requireAuthenticatedUser,
+  requireAdultWithRateLimit,
 } from "@/lib/serverSecurity";
 
 export const maxDuration = 45;
@@ -40,24 +39,8 @@ const BUYER_CHAT_SCHEMA: Schema = {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAuthenticatedUser(request, { requireAdult: true });
-    if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
-    }
-
-    const rate = checkRateLimit(
-      `buyer-chat:${auth.user.id}`,
-      20,
-      10 * 60 * 1000
-    );
-    if (!rate.allowed) {
-      return NextResponse.json(
-        {
-          error: `Chat limit reached briefly. Please wait ${rate.retryAfterSec}s.`,
-        },
-        { status: 429 }
-      );
-    }
+    const auth = await requireAdultWithRateLimit(request, "buyer-chat", 20, 10 * 60 * 1000, "Chat limit reached briefly.");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
     const body = (await request.json()) as BuyerChatRequest;
     const listingId = body.listingId?.trim() || "";

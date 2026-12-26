@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { CITY_NAMES } from "@/data/indianCities";
 import {
-  checkRateLimit,
   getSupabaseAdminClient,
-  requireAuthenticatedUser,
+  requireAdultWithRateLimit,
   verifyAppraisalToken,
 } from "@/lib/serverSecurity";
 import { ArtifactCategory, ArtifactListing } from "@/lib/types";
@@ -38,24 +37,8 @@ function encodeStoredCategory(
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAuthenticatedUser(request, { requireAdult: true });
-    if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
-    }
-
-    const rate = checkRateLimit(
-      `publish-listing:${auth.user.id}`,
-      6,
-      60 * 60 * 1000
-    );
-    if (!rate.allowed) {
-      return NextResponse.json(
-        {
-          error: `Publish limit reached. Please wait ${rate.retryAfterSec}s before listing another lot.`,
-        },
-        { status: 429 }
-      );
-    }
+    const auth = await requireAdultWithRateLimit(request, "publish-listing", 6, 60 * 60 * 1000, "Publish limit reached.");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
     const body = (await request.json()) as PublishListingRequest;
 

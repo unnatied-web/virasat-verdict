@@ -56,7 +56,7 @@ function getSupabaseAnonServerClient(): SupabaseClient {
   });
 }
 
-export function calculateAgeFromDob(dobString: string): number | null {
+function calculateAgeFromDob(dobString: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobString.trim());
   if (!match) return null;
 
@@ -252,4 +252,12 @@ export function verifyAppraisalToken(
   } catch {
     return null;
   }
+}
+
+export async function requireAdultWithRateLimit(request: Request, keyPrefix: string, maxRequests: number, windowMs: number, limitLabel: string) {
+  const auth = await requireAuthenticatedUser(request, { requireAdult: true });
+  if (!auth.ok) return auth;
+  const rate = checkRateLimit(`${keyPrefix}:${auth.user.id}`, maxRequests, windowMs);
+  if (!rate.allowed) return { ok: false as const, error: `${limitLabel} Please wait ${rate.retryAfterSec}s.`, status: 429 };
+  return auth;
 }

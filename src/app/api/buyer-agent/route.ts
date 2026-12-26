@@ -7,9 +7,8 @@ import {
   retrieveHeritageContext,
 } from "@/lib/rag";
 import {
-  checkRateLimit,
   getSupabaseAdminClient,
-  requireAuthenticatedUser,
+  requireAdultWithRateLimit,
 } from "@/lib/serverSecurity";
 import {
   ArtifactCategory,
@@ -151,24 +150,8 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
 
   try {
-    const auth = await requireAuthenticatedUser(request, { requireAdult: true });
-    if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
-    }
-
-    const rate = checkRateLimit(
-      `buyer-agent:${auth.user.id}`,
-      12,
-      10 * 60 * 1000
-    );
-    if (!rate.allowed) {
-      return NextResponse.json(
-        {
-          error: `Too many audit requests. Please wait ${rate.retryAfterSec}s before auditing another piece.`,
-        },
-        { status: 429 }
-      );
-    }
+    const auth = await requireAdultWithRateLimit(request, "buyer-agent", 12, 10 * 60 * 1000, "Too many audit requests.");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
     const body = (await request.json()) as BuyerRequestBody;
     const listingId = body.listingId?.trim();
