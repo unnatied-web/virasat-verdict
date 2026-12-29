@@ -28,6 +28,9 @@ export const metadata: Metadata = {
   title: "VIRASAT VERDICT | Indian Heritage Appraisal & Private Vault",
   description:
     "Dual-agent AI heirloom valuation, physical lab verification gating, and escrow-protected ownership transfer across India.",
+  verification: {
+    google: "HVgC5BmmrrdFYgc8BpShgAIdl4HLPjNsY_O5PTCIlLY",
+  },
 };
 
 export default function RootLayout({
