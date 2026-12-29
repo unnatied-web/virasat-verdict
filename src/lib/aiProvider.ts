@@ -146,7 +146,7 @@ async function callGemini<T>(
   const ai = new GoogleGenAI({ apiKey });
   const envModel = process.env.GEMINI_MODEL?.trim();
   const primaryModel =
-    envModel && envModel !== "gemini-2.0-flash" && envModel !== "gemini-2.5-flash"
+    envModel && !envModel.startsWith("AIza") && !envModel.startsWith("gemini-2.")
       ? envModel
       : "gemini-3.8-flash";
 
@@ -154,8 +154,8 @@ async function callGemini<T>(
     primaryModel,
     "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.1-flash-lite",
   ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
   const parts: Array<
