@@ -4,6 +4,7 @@
 
 [![Live App](https://img.shields.io/badge/Live%20App-virasat--verdict.vercel.app-7C1D24?style=for-the-badge)](https://virasat-verdict.vercel.app/)
 [![AI Engine & Red-Team Evals](https://github.com/unnatied-web/virasat-verdict/actions/workflows/ai-evals.yml/badge.svg)](https://github.com/unnatied-web/virasat-verdict/actions/workflows/ai-evals.yml)
+[![RepoJudge Score](https://repo-judge.vercel.app/api/badge/unnatied-web/virasat-verdict)](https://repo-judge.vercel.app/?repo=unnatied-web%2Fvirasat-verdict)
 [![Stack](https://img.shields.io/badge/Stack-Next.js%20%7C%20TypeScript%20%7C%20FastAPI%20%7C%20Supabase-1E293B?style=flat-square)](#system-architecture)
 [![Red-Team](https://img.shields.io/badge/Red--Team%20Suite-11%2F11%20Passed-15803D?style=flat-square)](#verified-benchmarks--ci-scorecard)
 [![Unit Tests](https://img.shields.io/badge/Vitest%20Suite-20%2F20%20Passed-0F766E?style=flat-square)](#verified-benchmarks--ci-scorecard)
