@@ -7,7 +7,7 @@ export interface ListingEditPatch {
   museumOptIn: boolean;
 }
 
-export interface ListingEditValidation {
+interface ListingEditValidation {
   valid: boolean;
   error?: string;
   normalized?: ListingEditPatch;

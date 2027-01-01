@@ -9,7 +9,7 @@ const ADJACENCY_MAP: Record<DealState, DealState[]> = {
   OWNERSHIP_TRANSFERRED: [],
 };
 
-export interface TransitionResult {
+interface TransitionResult {
   allowed: boolean;
   reason?: string;
 }

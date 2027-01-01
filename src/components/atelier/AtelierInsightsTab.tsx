@@ -16,6 +16,7 @@ interface AtelierInsightsTabProps {
   onDeleteListing: (listingId: string) => void;
   onUpdateListing?: (listingId: string, patch: ListingEditPatch) => Promise<boolean> | boolean;
   onOpenListing: (listing: ArtifactListing, tab: "dossier" | "messages") => void;
+  onCancelCuratorReview?: (listingId: string) => void;
   setActiveTab: (tab: "profile" | "upload" | "insights") => void;
 }
 
@@ -26,6 +27,7 @@ export function AtelierInsightsTab({
   onDeleteListing,
   onUpdateListing,
   onOpenListing,
+  onCancelCuratorReview,
   setActiveTab,
 }: AtelierInsightsTabProps) {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -157,6 +159,15 @@ export function AtelierInsightsTab({
                           >
                             VIEW LOT
                           </button>
+                          {onCancelCuratorReview && (
+                            <button
+                              type="button"
+                              onClick={() => onCancelCuratorReview(lot.id)}
+                              className="flex-1 cursor-pointer border border-[#6B141E]/45 bg-white px-3 py-2 text-[9px] tracking-[0.18em] uppercase text-[#6B141E] transition-colors hover:bg-[#6B141E] hover:text-white sm:flex-none"
+                            >
+                              CLEAR
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

@@ -9,9 +9,10 @@ import { MarketplaceView } from "@/components/MarketplaceView";
 import { MuseumArchiveView } from "@/components/MuseumArchiveView";
 import { SellerAtelierView } from "@/components/SellerAtelierView";
 import { TermsModal } from "@/components/TermsModal";
+import { ToastBanner } from "@/components/ToastBanner";
+import { useMarketplaceState } from "@/hooks/useMarketplaceState";
 import { buildUserInboxThreads, countInboxUnread } from "@/lib/messageThreads";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
-import { useMarketplaceState } from "@/hooks/useMarketplaceState";
 
 export default function HomePage() {
   const {
@@ -22,6 +23,12 @@ export default function HomePage() {
     setActiveCity,
     searchQuery,
     setSearchQuery,
+    savedOnly,
+    toast,
+    dismissToast,
+    handleToggleSavedOnly,
+    handleClearSavedOnly,
+    handleOpenSavedVault,
     setSelectedListingId,
     modalInitialTab,
     setModalInitialTab,
@@ -51,6 +58,7 @@ export default function HomePage() {
     handleSendMessage,
     handleAdvanceDealState,
     handleRequestCuratorReview,
+    handleCancelCuratorReview,
     handleSignOut,
     handleDeleteAccount,
     handleRefreshVault,
@@ -91,6 +99,7 @@ export default function HomePage() {
           setAuthOpen(true);
         }}
         onOpenConcierge={() => setConciergeOpen(true)}
+        onOpenSavedVault={handleOpenSavedVault}
         onSignOut={handleSignOut}
         onDeleteAccount={handleDeleteAccount}
       />
@@ -102,6 +111,9 @@ export default function HomePage() {
             activeCity={activeCity}
             searchQuery={searchQuery}
             savedListingIds={currentUser?.savedListingIds ?? []}
+            savedOnly={savedOnly}
+            onToggleSavedOnly={handleToggleSavedOnly}
+            onClearSavedOnly={handleClearSavedOnly}
             onClearSearch={() => setSearchQuery("")}
             onSelectListing={(item) => handleSelectListing(item, "dossier")}
             onFlipListing={handleFlipListing}
@@ -123,6 +135,7 @@ export default function HomePage() {
             onDeleteListing={handleDeleteListing}
             onUpdateListing={handleUpdateListing}
             onOpenListing={handleSelectListing}
+            onCancelCuratorReview={handleCancelCuratorReview}
             onAdultVerified={(updatedUser) => setCurrentUser(updatedUser)}
           />
         )}
@@ -133,6 +146,7 @@ export default function HomePage() {
             currentUserId={currentUser?.id}
             onSelectListing={(item) => handleSelectListing(item, "dossier")}
             onRequestCuratorReview={handleRequestCuratorReview}
+            onCancelCuratorReview={handleCancelCuratorReview}
           />
         )}
 
@@ -201,14 +215,15 @@ export default function HomePage() {
       />
 
       <TermsModal isOpen={termsOpen} onClose={() => setTermsOpen(false)} />
+      <ToastBanner toast={toast} onDismiss={dismissToast} />
 
       <footer className="border-t border-[#EFE9DF] bg-white py-12 text-center">
         <p className="text-xs tracking-[0.3em] uppercase text-[#14110F]">
           VIRASAT VERDICT
         </p>
         <p className="mt-2 font-serif text-sm italic text-[#7A7269]">
-          18+ AI-Moderated Craft Discovery · Direct Collector Connectivity ·
-          Independent Off-Platform Dealing
+          18+ AI-Moderated Craft Discovery &middot; Direct Collector Connectivity
+          &middot; Independent Off-Platform Dealing
         </p>
         <div className="mt-4 flex items-center justify-center gap-6">
           <button

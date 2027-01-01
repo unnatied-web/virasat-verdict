@@ -28,6 +28,7 @@ interface CoutureNavbarProps {
   currentUser: UserAccount | null;
   onOpenAuth: () => void;
   onOpenConcierge: () => void;
+  onOpenSavedVault?: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
 }
@@ -64,6 +65,7 @@ export function CoutureNavbar({
   currentUser,
   onOpenAuth,
   onOpenConcierge,
+  onOpenSavedVault,
   onSignOut,
   onDeleteAccount,
 }: CoutureNavbarProps) {
@@ -123,12 +125,19 @@ export function CoutureNavbar({
       </div>
 
       <div className="mt-4 space-y-2 text-xs">
-        <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.16em] uppercase">
+        <button
+          type="button"
+          onClick={() => {
+            setAccountMenuOpen(false);
+            onOpenSavedVault?.();
+          }}
+          className="flex w-full cursor-pointer items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.16em] uppercase transition-colors hover:border-[#6B141E] hover:bg-[#FDF7F7]"
+        >
           <span>SAVED HEIRLOOMS</span>
           <span className="font-medium text-[#6B141E]">
-            {currentUser.savedListingIds.length}
+            {currentUser.savedListingIds.length} VIEW
           </span>
-        </div>
+        </button>
         <div className="flex items-center justify-between border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-[10px] tracking-[0.16em] uppercase">
           <span>AGE &amp; ACCESS</span>
           <span className="flex items-center gap-1 text-[#2D5A3D]">
