@@ -47,6 +47,7 @@ export default function HomePage() {
     handleUpdateSellerProfile,
     handlePublishListing,
     handleDeleteListing,
+    handleUpdateListing,
     handleSendMessage,
     handleAdvanceDealState,
     handleRequestCuratorReview,
@@ -120,6 +121,7 @@ export default function HomePage() {
             onUpdateSellerProfile={handleUpdateSellerProfile}
             onPublishListing={handlePublishListing}
             onDeleteListing={handleDeleteListing}
+            onUpdateListing={handleUpdateListing}
             onOpenListing={handleSelectListing}
             onAdultVerified={(updatedUser) => setCurrentUser(updatedUser)}
           />

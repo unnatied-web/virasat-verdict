@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import { ListingEditPatch } from "@/lib/listingEdits";
 import { ArtifactInsights, ArtifactListing, DealState } from "@/lib/types";
 import { ListingRow, getSupabaseAccessToken, mapListingRow } from "./helpers";
 import { getSampleShowcaseListings } from "./auth";
@@ -143,6 +144,7 @@ export async function requestCuratorReviewInSupabase(
 
   if (error) {
     console.error("[VirasatSupabase] Curator request failed:", error.message);
+    throw new Error(error.message || "Could not submit exhibition request.");
   }
 }
 
@@ -160,5 +162,26 @@ export async function cancelCuratorReviewInSupabase(
   if (error) {
     console.error("[VirasatSupabase] Cancel curator request failed:", error.message);
     throw new Error(error.message || "Could not withdraw exhibition request.");
+  }
+}
+
+export async function updateOwnListingInSupabase(
+  listingId: string,
+  patch: ListingEditPatch
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  const { error } = await supabase.rpc("update_own_listing", {
+    p_listing_id: listingId,
+    p_title: patch.title,
+    p_asking_price_inr: patch.askingPriceINR,
+    p_provenance_note: patch.provenanceNote,
+    p_museum_opt_in: patch.museumOptIn,
+  });
+
+  if (error) {
+    console.error("[VirasatSupabase] Update listing failed:", error.message);
+    throw new Error(error.message || "Could not update listing.");
   }
 }

@@ -4,10 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { appendDirectMessage, deleteUserAccount, loadInboxReadMap, logoutCurrentUser, saveInboxReadMap, saveUserSellerProfile, toggleSavedListingForUser } from "@/lib/accountStorage";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { validateListingDealTransition } from "@/lib/dsa/dealGraph";
+import { ListingEditPatch, applyListingEdit, validateListingEditPatch } from "@/lib/listingEdits";
 import { validateListingDealTransition } from "@/lib/dsa/dealGraph";
 import { canCancelCuratorReview, canRequestCuratorReview, canUserSendMessage } from "@/lib/messageThreads";
-import { advanceDealStateInSupabase, deleteListingFromSupabase, deleteSupabaseUserData, fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSampleShowcaseListings, incrementMetricInSupabase, insertListingToSupabase, insertMessageToSupabase, requestCuratorReviewInSupabase, cancelCuratorReviewInSupabase, signOutSupabase, updateSupabaseProfile } from "@/lib/supabaseData";
-import { addListing, deleteListing, deleteListingsBySeller, markCuratorRequested, clearCuratorRequested, recordListingMetric, resetVault, updateListingDealState } from "@/lib/storage";
+import { advanceDealStateInSupabase, deleteListingFromSupabase, deleteSupabaseUserData, fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSampleShowcaseListings, incrementMetricInSupabase, insertListingToSupabase, insertMessageToSupabase, requestCuratorReviewInSupabase, cancelCuratorReviewInSupabase, updateOwnListingInSupabase, signOutSupabase, updateSupabaseProfile } from "@/lib/supabaseData";
+import { addListing, deleteListing, deleteListingsBySeller, markCuratorRequested, clearCuratorRequested, updateListingDetails, recordListingMetric, resetVault, updateListingDealState } from "@/lib/storage";
 import { ArtifactListing, DealState, DirectMessage, SellerProfile, UserAccount, UserRole } from "@/lib/types";
 import { useVaultHydration } from "./useVaultHydration";
 
@@ -484,6 +485,51 @@ export function useMarketplaceState() {
     );
   };
 
+  const handleUpdateListing = async (
+    listingId: string,
+    patch: ListingEditPatch
+  ): Promise<boolean> => {
+    if (!currentUser) return false;
+    const target = listings.find((item) => item.id === listingId);
+    if (!target || target.isSample || target.sellerId !== currentUser.id) {
+      notify("Only the listing owner can edit this lot.", "error");
+      return false;
+    }
+
+    const check = validateListingEditPatch(patch);
+    if (!check.valid || !check.normalized) {
+      notify(check.error || "Invalid listing changes.", "error");
+      return false;
+    }
+    const normalized = check.normalized;
+
+    if (isSupabaseConfigured) {
+      try {
+        await updateOwnListingInSupabase(listingId, normalized);
+        setListings((prev) =>
+          prev.map((item) =>
+            item.id === listingId ? applyListingEdit(item, normalized) : item
+          )
+        );
+        notify("Listing details updated.", "success");
+        return true;
+      } catch (err) {
+        console.error("[VirasatSupabase] Update listing error:", err);
+        notify(
+          err instanceof Error
+            ? err.message
+            : "Could not save listing changes.",
+          "error"
+        );
+        return false;
+      }
+    }
+
+    setListings((prev) => updateListingDetails(prev, listingId, normalized));
+    notify("Listing details updated.", "success");
+    return true;
+  };
+
   const handleSignOut = async () => {
     if (isSupabaseConfigured) {
       await signOutSupabase();
@@ -558,6 +604,7 @@ export function useMarketplaceState() {
     setConciergeOpen,
     setPendingAction,
     selectedListing,
+    handleUpdateListing,
     handleAuthSuccess,
     handleRoleChange,
     handleSearchSubmit,

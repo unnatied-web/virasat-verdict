@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, Eye, Heart, Landmark, MessageSquare, MousePointerClick, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
+import { BarChart3, Eye, Heart, Landmark, MessageSquare, MousePointerClick, ShieldAlert, Sparkles, Pencil, Trash2 } from "lucide-react";
 import { formatINR } from "@/lib/format";
+import { ListingEditPatch } from "@/lib/listingEdits";
+import { EditListingModal } from "./EditListingModal";
 import { ArtifactListing, DirectMessage, UserAccount } from "@/lib/types";
 
 const DAY_LABELS = ["D-6", "D-5", "D-4", "D-3", "D-2", "Yest", "Today"];
@@ -12,6 +14,7 @@ interface AtelierInsightsTabProps {
   myListings: ArtifactListing[];
   allMessages: DirectMessage[];
   onDeleteListing: (listingId: string) => void;
+  onUpdateListing?: (listingId: string, patch: ListingEditPatch) => Promise<boolean> | boolean;
   onOpenListing: (listing: ArtifactListing, tab: "dossier" | "messages") => void;
   setActiveTab: (tab: "profile" | "upload" | "insights") => void;
 }
@@ -21,10 +24,12 @@ export function AtelierInsightsTab({
   myListings,
   allMessages,
   onDeleteListing,
+  onUpdateListing,
   onOpenListing,
   setActiveTab,
 }: AtelierInsightsTabProps) {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [editingListing, setEditingListing] = useState<ArtifactListing | null>(null);
 
   const myListingIds = new Set(myListings.map((l) => l.id));
   const incomingMessages = allMessages.filter(
@@ -239,6 +244,16 @@ export function AtelierInsightsTab({
                             >
                               VIEW
                             </button>
+                            {onUpdateListing && !item.isSample && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingListing(item)}
+                                className="flex cursor-pointer items-center gap-1 border border-[#9C7A42]/60 bg-[#FFFDF9] px-2.5 py-1 text-[9px] tracking-[0.16em] uppercase text-[#7A5B28] hover:border-[#6B141E] hover:text-[#6B141E]"
+                              >
+                                <Pencil className="h-2.5 w-2.5" />
+                                <span>EDIT</span>
+                              </button>
+                            )}
                             {pendingDeleteId === item.id ? (
                               <button
                                 type="button"
@@ -402,6 +417,14 @@ export function AtelierInsightsTab({
                   })}
                 </div>
               </div>
+            )}
+          
+            {editingListing && onUpdateListing && (
+              <EditListingModal
+                listing={editingListing}
+                onClose={() => setEditingListing(null)}
+                onSave={onUpdateListing}
+              />
             )}
           </div>
   );

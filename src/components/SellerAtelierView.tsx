@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BarChart3, ShieldAlert, Sparkles, Store } from "lucide-react";
 import { calculateAgeFromDob, completeAdultVerificationSupabase } from "@/lib/supabaseData";
+import { ListingEditPatch } from "@/lib/listingEdits";
 import { ArtifactListing, DirectMessage, SellerProfile, UserAccount } from "@/lib/types";
 import { AtelierProfileTab } from "./atelier/AtelierProfileTab";
 import { AtelierUploadTab } from "./atelier/AtelierUploadTab";
@@ -18,7 +19,9 @@ interface SellerAtelierViewProps {
   onUpdateSellerProfile: (profile: SellerProfile) => void;
   onPublishListing: (listing: ArtifactListing) => Promise<void> | void;
   onDeleteListing: (listingId: string) => void;
+  onUpdateListing?: (listingId: string, patch: ListingEditPatch) => Promise<boolean> | boolean;
   onOpenListing: (listing: ArtifactListing, tab: "dossier" | "messages") => void;
+  onCancelCuratorReview?: (listingId: string) => void;
   onAdultVerified?: (user: UserAccount) => void;
 }
 
@@ -30,7 +33,9 @@ export function SellerAtelierView({
   onUpdateSellerProfile,
   onPublishListing,
   onDeleteListing,
+  onUpdateListing,
   onOpenListing,
+  onCancelCuratorReview,
   onAdultVerified,
 }: SellerAtelierViewProps) {
   const existingProfile = currentUser.sellerProfile;
@@ -270,7 +275,9 @@ export function SellerAtelierView({
             myListings={myListings}
             allMessages={allMessages}
             onDeleteListing={onDeleteListing}
+            onUpdateListing={onUpdateListing}
             onOpenListing={onOpenListing}
+            onCancelCuratorReview={onCancelCuratorReview}
             setActiveTab={setActiveTab}
           />
         )}

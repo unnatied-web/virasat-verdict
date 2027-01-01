@@ -1,4 +1,5 @@
 import { SEED_LISTINGS } from "@/data/seedListings";
+import { ListingEditPatch, applyListingEdit } from "@/lib/listingEdits";
 import { ArtifactInsights, ArtifactListing, DealState } from "@/lib/types";
 
 const STORAGE_KEY = "virasat_verdict_vault_v2";
@@ -159,6 +160,18 @@ export function clearCuratorRequested(
 ): ArtifactListing[] {
   const updated = current.map((item) =>
     item.id === listingId ? { ...item, curatorRequested: false, curatorRequestedBy: undefined } : item
+  );
+  saveListings(updated);
+  return updated;
+}
+
+export function updateListingDetails(
+  current: ArtifactListing[],
+  listingId: string,
+  patch: ListingEditPatch
+): ArtifactListing[] {
+  const updated = current.map((item) =>
+    item.id === listingId ? applyListingEdit(item, patch) : item
   );
   saveListings(updated);
   return updated;

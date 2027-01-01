@@ -6,6 +6,7 @@
 [![AI Engine & Red-Team Evals](https://github.com/unnatied-web/virasat-verdict/actions/workflows/ai-evals.yml/badge.svg)](https://github.com/unnatied-web/virasat-verdict/actions/workflows/ai-evals.yml)
 [![Stack](https://img.shields.io/badge/Stack-Next.js%20%7C%20TypeScript%20%7C%20FastAPI%20%7C%20Supabase-1E293B?style=flat-square)](#system-architecture)
 [![Red-Team](https://img.shields.io/badge/Red--Team%20Suite-11%2F11%20Passed-15803D?style=flat-square)](#verified-benchmarks--ci-scorecard)
+[![Unit Tests](https://img.shields.io/badge/Vitest%20Suite-20%2F20%20Passed-0F766E?style=flat-square)](#verified-benchmarks--ci-scorecard)
 [![Rules](https://img.shields.io/badge/Statutory%20%26%20GI%20Corpus-15%20Versioned%20Rules-B45309?style=flat-square)](#statutory--gi-knowledge-base-15-rules)
 
 Indian heritage markets operate on an enormous trust deficit. Temple bronzes, handloom GI textiles, miniature paintings, vintage horology, numismatics, and multi-generational family heirlooms carry deep cultural and financial weight — yet transactions still depend on forwarded photos, informal chats, and generic LLM wrappers that hallucinate valuations or miss binding Indian statutes.
@@ -81,7 +82,9 @@ flowchart LR
 | **Red-Team Chaos Runner** | `ai_engine/redteam.py` | 11-case automated suite testing injection blocking, contradictions, benign false positives, p95 latency, and stale-rule cache eviction |
 | **FastAPI Serverless Bridge** | `api/py/index.py` & `vercel.json` | Single-origin Vercel serverless routing exposing `/api/py/*` alongside Next.js |
 | **Verification Dossier UI** | `src/components/ListingDetailModal.tsx` | Live `<ClaimGraphPanel />`, Trust Index readout, cache state, rule citations, and interactive red-team scorecard |
-| **Automated CI Gate** | `.github/workflows/ai-evals.yml` | Runs `pytest` and red-team assertions on every commit and pull request |
+| **Realtime Threaded Inbox** | `src/components/InboxView.tsx` & `src/lib/messageThreads.ts` | Unified Buying/Selling inbox over Supabase Realtime with `(listing_id, buyer_id)` RLS isolation, L/R bubbles, unread dots, and self-listing POV guards |
+| **Consignor & Curator Controls** | `src/components/atelier/EditListingModal.tsx` & `src/lib/dsa/dealGraph.ts` | Owner-scoped listing edit RPC (`update_own_listing`), curator request withdrawal/clearing, `DealGraph` runtime checklist guard, Saved Heirlooms filter, and toast feedback |
+| **Automated CI & Test Gates** | `.github/workflows/ai-evals.yml` & `src/tests/` | Runs `pytest` (7/7), 11-case red-team assertions, and 20 Vitest DSA/inbox/edit unit tests |
 
 ---
 
@@ -119,6 +122,7 @@ flowchart LR
 | Warm Cache Latency (`HIT_FRESH`) | **~0.2 ms** | Measured live on Vercel serverless |
 | Red-Team Suite Latency (p95) | **~6.3 ms** | Measured live on Vercel serverless |
 | CI Regression Test Suite (`pytest`) | **7 / 7 Passing** | Includes stone-idol polysemy & WPA ivory regression locks |
+| Frontend & DSA Unit Suite (`vitest`) | **20 / 20 Passing** | Covers `LRUCache`, `MinHeap`, `ArtifactTrie`, `DealGraph`, Realtime threads, POV guards, curator withdrawal, Saved filter, and listing edits |
 
 ---
 
