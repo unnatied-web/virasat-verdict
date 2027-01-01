@@ -109,6 +109,7 @@ export default function HomePage() {
         {role === "museum" && (
           <MuseumArchiveView
             listings={listings}
+            currentUserId={currentUser?.id}
             onSelectListing={(item) => handleSelectListing(item, "dossier")}
             onRequestCuratorReview={handleRequestCuratorReview}
           />
@@ -117,7 +118,7 @@ export default function HomePage() {
 
       {selectedListing && (
         <ListingDetailModal
-          key={`${selectedListing.id}-${modalInitialTab}`}
+          key={`${selectedListing.id}-${modalInitialTab}-${role}`}
           listing={selectedListing}
           allListings={listings}
           activeCity={activeCity}
@@ -127,6 +128,7 @@ export default function HomePage() {
             currentUser?.savedListingIds.includes(selectedListing.id) ?? false
           }
           initialTab={modalInitialTab}
+          viewRole={role}
           onClose={() => setSelectedListingId(null)}
           onToggleSave={handleToggleSave}
           onAdvanceDealState={handleAdvanceDealState}

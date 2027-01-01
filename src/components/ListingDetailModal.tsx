@@ -10,7 +10,8 @@ import { AdultVerificationGate } from "./listing/AdultVerificationGate";
 import { ListingMessagesTab } from "./listing/ListingMessagesTab";
 import { BuyerAuditPanel } from "./listing/BuyerAuditPanel";
 import { AUDIT_LOADING_STEPS, SAMPLE_AUDIT_BLOCK_TEXT, SAMPLE_BLOCK_TEXT, normalizeExternalUrl } from "./listing/listingModalHelpers";
-import { ArtifactListing, BuyerAudit, DealState, DirectMessage, UserAccount } from "@/lib/types";
+import { filterBuyerThreadMessages } from "@/lib/messageThreads";
+import { ArtifactListing, BuyerAudit, DealState, DirectMessage, UserAccount, UserRole } from "@/lib/types";
 import { ArtifactFrame } from "./ArtifactFrame";
 
 interface ListingDetailModalProps {
@@ -21,13 +22,15 @@ interface ListingDetailModalProps {
   messages: DirectMessage[];
   isSaved: boolean;
   initialTab?: "dossier" | "messages";
+  viewRole?: UserRole;
   onClose: () => void;
   onToggleSave: (listingId: string) => void;
   onAdvanceDealState?: (listingId: string, nextState: DealState) => void;
   onSendMessage: (
     listing: ArtifactListing,
     text: string,
-    onSent: () => void
+    onSent: () => void,
+    buyerId?: string
   ) => void;
   onAuditCompleted: (listingId: string) => void;
   onSwitchListing?: (listing: ArtifactListing) => void;
@@ -43,6 +46,7 @@ export function ListingDetailModal({
   messages,
   isSaved,
   initialTab = "dossier",
+  viewRole = "buyer",
   onClose,
   onToggleSave,
   onSendMessage,
@@ -93,6 +97,13 @@ export function ListingDetailModal({
   const distanceKm = calculateDistanceKm(activeCity, listing.city);
   const isOwner = Boolean(currentUser && listing.sellerId === currentUser.id);
   const isSample = Boolean(listing.isSample);
+  const isPublicOwnerView = isOwner && viewRole !== "seller";
+  const visibleMessages = isPublicOwnerView
+    ? []
+    : isOwner
+      ? messages.filter((m) => (m.buyerId || m.senderId) !== currentUser?.id)
+      : filterBuyerThreadMessages(messages, listing.id, currentUser?.id);
+  const effectiveTab = isPublicOwnerView ? "dossier" : activeTab;
   const isVerifiedAdult = Boolean(
     currentUser && (currentUser.adultVerified || localAdultVerified)
   );
@@ -234,18 +245,24 @@ export function ListingDetailModal({
                 >
                   DOSSIER &amp; STRICT AI
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("messages")}
-                  className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 pb-1 text-[10px] tracking-[0.18em] uppercase transition-colors sm:flex-none ${
-                    activeTab === "messages"
-                      ? "border-b-2 border-[#6B141E] font-medium text-[#6B141E]"
-                      : "text-[#7A7269] hover:text-[#14110F]"
-                  }`}
-                >
-                  <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>MESSAGES ({messages.length})</span>
-                </button>
+                {!isPublicOwnerView && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("messages")}
+                    className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 pb-1 text-[10px] tracking-[0.18em] uppercase transition-colors sm:flex-none ${
+                      effectiveTab === "messages"
+                        ? "border-b-2 border-[#6B141E] font-medium text-[#6B141E]"
+                        : "text-[#7A7269] hover:text-[#14110F]"
+                    }`}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>
+                      {isOwner
+                        ? `INBOX (${visibleMessages.length})`
+                        : `MESSAGES (${visibleMessages.length})`}
+                    </span>
+                  </button>
+                )}
               </div>
 
               <button
@@ -274,14 +291,15 @@ export function ListingDetailModal({
             </div>
           )}
 
-          {activeTab === "messages" ? (
+          {effectiveTab === "messages" ? (
             <ListingMessagesTab
               listing={listing}
               categoryLabel={categoryLabel}
               currentUser={currentUser}
-              messages={messages}
+              messages={visibleMessages}
               isSample={isSample}
               isOwner={isOwner}
+              viewRole={viewRole}
               isVerifiedAdult={isVerifiedAdult}
               sampleBlockedNotice={sampleBlockedNotice}
               setSampleBlockedNotice={setSampleBlockedNotice}
@@ -543,27 +561,44 @@ export function ListingDetailModal({
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isSample) {
-                            setSampleBlockedNotice(SAMPLE_BLOCK_TEXT);
-                            return;
-                          }
-                          setActiveTab("messages");
-                        }}
-                        className="flex w-full cursor-pointer items-center justify-center gap-1.5 border border-[#14110F] px-5 py-3.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white sm:w-auto"
-                      >
-                        <MessageSquare
-                          className="h-3.5 w-3.5"
-                          strokeWidth={1.5}
-                        />
-                        <span>
-                          {isSample
-                            ? "SHOWCASE ONLY"
-                            : `CONNECT / MESSAGE (${messages.length})`}
-                        </span>
-                      </button>
+                      {isPublicOwnerView ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="Only Strict Buyer AI and Save are enabled for your own listing in Public POV. Reply to buyers from Seller Atelier."
+                          className="flex w-full cursor-not-allowed items-center justify-center gap-1.5 border border-[#E6DDD0] bg-[#FAF7F2] px-5 py-3.5 text-[10px] tracking-[0.2em] uppercase text-[#7A7269] sm:w-auto"
+                        >
+                          <MessageSquare
+                            className="h-3.5 w-3.5"
+                            strokeWidth={1.5}
+                          />
+                          <span>YOUR LISTING ? PUBLIC POV</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isSample) {
+                              setSampleBlockedNotice(SAMPLE_BLOCK_TEXT);
+                              return;
+                            }
+                            setActiveTab("messages");
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-center gap-1.5 border border-[#14110F] px-5 py-3.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white sm:w-auto"
+                        >
+                          <MessageSquare
+                            className="h-3.5 w-3.5"
+                            strokeWidth={1.5}
+                          />
+                          <span>
+                            {isSample
+                              ? "SHOWCASE ONLY"
+                              : isOwner
+                                ? `SELLER INBOX (${visibleMessages.length})`
+                                : `CONNECT / MESSAGE (${visibleMessages.length})`}
+                          </span>
+                        </button>
+                      )}
 
                       <button
                         type="button"

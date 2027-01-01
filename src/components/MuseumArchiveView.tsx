@@ -3,17 +3,20 @@
 import { useState } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Landmark } from "lucide-react";
 import { formatINR } from "@/lib/format";
+import { canRequestCuratorReview } from "@/lib/messageThreads";
 import { ArtifactListing } from "@/lib/types";
 import { ArtifactFrame } from "./ArtifactFrame";
 
 interface MuseumArchiveViewProps {
   listings: ArtifactListing[];
+  currentUserId?: string;
   onSelectListing: (listing: ArtifactListing) => void;
   onRequestCuratorReview: (listingId: string) => void;
 }
 
 export function MuseumArchiveView({
   listings,
+  currentUserId,
   onSelectListing,
   onRequestCuratorReview,
 }: MuseumArchiveViewProps) {
@@ -169,6 +172,11 @@ export function MuseumArchiveView({
                         <div className="flex items-center justify-center gap-2 border border-[#2D5A3D] bg-[#F2F7F4] py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#2D5A3D]">
                           <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                           <span>CURATOR REVIEW REQUESTED</span>
+                        </div>
+                      ) : !canRequestCuratorReview(item, currentUserId) ? (
+                        <div className="flex items-center justify-center gap-2 border border-[#E6DDD0] bg-white py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">
+                          <Landmark className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          <span>YOUR LISTING ? EXHIBITION OPTED IN</span>
                         </div>
                       ) : (
                         <button

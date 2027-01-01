@@ -35,6 +35,7 @@ export async function insertMessageToSupabase(
     .insert({
       listing_id: input.listingId,
       listing_title: input.listingTitle,
+      buyer_id: input.buyerId,
       sender_id: input.senderId,
       sender_name: input.senderName,
       sender_role: input.senderRole,

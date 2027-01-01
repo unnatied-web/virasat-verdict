@@ -97,6 +97,7 @@ export interface DirectMessage {
   id: string;
   listingId: string;
   listingTitle: string;
+  buyerId: string;
   senderId: string;
   senderName: string;
   senderRole: "buyer" | "seller";

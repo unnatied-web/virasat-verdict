@@ -56,6 +56,7 @@ export interface MessageRow {
   id: string;
   listing_id: string;
   listing_title: string;
+  buyer_id: string | null;
   sender_id: string | null;
   sender_name: string;
   sender_role: string;
@@ -202,6 +203,7 @@ export function mapMessageRow(row: MessageRow): DirectMessage {
     id: row.id,
     listingId: row.listing_id,
     listingTitle: row.listing_title,
+    buyerId: row.buyer_id ?? row.sender_id ?? "deleted-user",
     senderId: row.sender_id ?? "deleted-user",
     senderName: row.sender_name,
     senderRole: row.sender_role === "seller" ? "seller" : "buyer",

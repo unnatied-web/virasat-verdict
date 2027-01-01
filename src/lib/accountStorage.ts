@@ -9,6 +9,7 @@ const SEED_MESSAGES: DirectMessage[] = [
     id: "msg-seed-1",
     listingId: "vv-001",
     listingTitle: "The Rajwada Polki & Emerald Jadau Haar",
+    buyerId: "collector-demo-1",
     senderId: "collector-demo-1",
     senderName: "Kavita Singhania",
     senderRole: "buyer",
@@ -21,6 +22,7 @@ const SEED_MESSAGES: DirectMessage[] = [
     id: "msg-seed-2",
     listingId: "vv-002",
     listingTitle: "Bastar Lost-Wax Dokra Royal Procession Lamp",
+    buyerId: "collector-demo-2",
     senderId: "collector-demo-2",
     senderName: "Siddharth Menon",
     senderRole: "buyer",
@@ -150,7 +152,9 @@ export function loadMessages(): DirectMessage[] {
     const raw = window.localStorage.getItem(MESSAGES_KEY);
     if (!raw) return SEED_MESSAGES;
     const parsed = JSON.parse(raw) as DirectMessage[];
-    return Array.isArray(parsed) ? parsed : SEED_MESSAGES;
+    return Array.isArray(parsed)
+      ? parsed.map((m) => ({ ...m, buyerId: m.buyerId || m.senderId }))
+      : SEED_MESSAGES;
   } catch {
     return SEED_MESSAGES;
   }

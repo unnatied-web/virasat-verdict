@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { appendDirectMessage, deleteUserAccount, logoutCurrentUser, saveUserSellerProfile, toggleSavedListingForUser } from "@/lib/accountStorage";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
+import { canRequestCuratorReview, canUserSendMessage } from "@/lib/messageThreads";
 import { advanceDealStateInSupabase, deleteListingFromSupabase, deleteSupabaseUserData, fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSampleShowcaseListings, incrementMetricInSupabase, insertListingToSupabase, insertMessageToSupabase, requestCuratorReviewInSupabase, signOutSupabase, updateSupabaseProfile } from "@/lib/supabaseData";
 import { addListing, deleteListing, deleteListingsBySeller, markCuratorRequested, recordListingMetric, resetVault, updateListingDealState } from "@/lib/storage";
 import { ArtifactListing, DealState, DirectMessage, SellerProfile, UserAccount, UserRole } from "@/lib/types";
@@ -217,7 +218,8 @@ export function useMarketplaceState() {
   const handleSendMessage = (
     listing: ArtifactListing,
     text: string,
-    onSent: () => void
+    onSent: () => void,
+    targetBuyerId?: string
   ) => {
     if (listing.isSample) {
       onSent();
@@ -227,10 +229,21 @@ export function useMarketplaceState() {
     requireAuth(
       "Sign in with a verified 18+ account to message the seller directly.",
       async (user) => {
-        const senderRole = listing.sellerId === user.id ? "seller" : "buyer";
+        const isOwner = listing.sellerId === user.id;
+        const resolvedBuyerId = isOwner ? targetBuyerId : user.id;
+        const guard = canUserSendMessage({
+          listing,
+          currentUserId: user.id,
+          viewRole: role,
+          targetBuyerId: resolvedBuyerId,
+        });
+        if (!guard.allowed || !resolvedBuyerId) return;
+
+        const senderRole = isOwner ? "seller" : "buyer";
         const msgInput = {
           listingId: listing.id,
           listingTitle: listing.title,
+          buyerId: resolvedBuyerId,
           senderId: user.id,
           senderName: user.fullName,
           senderRole: senderRole as "buyer" | "seller",
@@ -302,9 +315,11 @@ export function useMarketplaceState() {
     requireAuth(
       "Sign in with a verified 18+ account to submit an exhibition or curator enquiry.",
       async (user) => {
+        if (!canRequestCuratorReview(target, user.id)) return;
         const autoMsg = {
           listingId: target.id,
           listingTitle: target.title,
+          buyerId: user.id,
           senderId: user.id,
           senderName: user.fullName,
           senderRole: "buyer" as const,
