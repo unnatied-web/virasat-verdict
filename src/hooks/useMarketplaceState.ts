@@ -4,9 +4,10 @@ import { useCallback, useMemo, useState } from "react";
 import { appendDirectMessage, deleteUserAccount, loadInboxReadMap, logoutCurrentUser, saveInboxReadMap, saveUserSellerProfile, toggleSavedListingForUser } from "@/lib/accountStorage";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { validateListingDealTransition } from "@/lib/dsa/dealGraph";
-import { canRequestCuratorReview, canUserSendMessage } from "@/lib/messageThreads";
-import { advanceDealStateInSupabase, deleteListingFromSupabase, deleteSupabaseUserData, fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSampleShowcaseListings, incrementMetricInSupabase, insertListingToSupabase, insertMessageToSupabase, requestCuratorReviewInSupabase, signOutSupabase, updateSupabaseProfile } from "@/lib/supabaseData";
-import { addListing, deleteListing, deleteListingsBySeller, markCuratorRequested, recordListingMetric, resetVault, updateListingDealState } from "@/lib/storage";
+import { validateListingDealTransition } from "@/lib/dsa/dealGraph";
+import { canCancelCuratorReview, canRequestCuratorReview, canUserSendMessage } from "@/lib/messageThreads";
+import { advanceDealStateInSupabase, deleteListingFromSupabase, deleteSupabaseUserData, fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSampleShowcaseListings, incrementMetricInSupabase, insertListingToSupabase, insertMessageToSupabase, requestCuratorReviewInSupabase, cancelCuratorReviewInSupabase, signOutSupabase, updateSupabaseProfile } from "@/lib/supabaseData";
+import { addListing, deleteListing, deleteListingsBySeller, markCuratorRequested, clearCuratorRequested, recordListingMetric, resetVault, updateListingDealState } from "@/lib/storage";
 import { ArtifactListing, DealState, DirectMessage, SellerProfile, UserAccount, UserRole } from "@/lib/types";
 import { useVaultHydration } from "./useVaultHydration";
 
@@ -394,7 +395,7 @@ export function useMarketplaceState() {
           setListings((prev) =>
             prev.map((item) =>
               item.id === listingId
-                ? { ...item, curatorRequested: true }
+                ? { ...item, curatorRequested: true, curatorRequestedBy: user.id }
                 : item
             )
           );
@@ -407,8 +408,78 @@ export function useMarketplaceState() {
           return;
         }
 
-        setListings((prev) => markCuratorRequested(prev, listingId));
+        setListings((prev) => markCuratorRequested(prev, listingId, user.id));
         setMessages((prev) => appendDirectMessage(prev, autoMsg));
+      }
+    );
+  };
+
+  const handleCancelCuratorReview = (listingId: string) => {
+    const target = listings.find((l) => l.id === listingId);
+    if (!target || target.isSample || !target.curatorRequested) return;
+
+    requireAuth(
+      "Sign in with a verified 18+ account to withdraw or clear this exhibition request.",
+      async (user) => {
+        if (!canCancelCuratorReview(target, user.id)) return;
+        const isOwner = target.sellerId === user.id;
+        const cancelMsg = !isOwner
+          ? {
+              listingId: target.id,
+              listingTitle: target.title,
+              buyerId: user.id,
+              senderId: user.id,
+              senderName: user.fullName,
+              senderRole: "buyer" as const,
+              senderCity: user.city,
+              senderEmail: user.email,
+              senderPhone: user.phone || undefined,
+              text: `Withdrew Exhibition / Curator Review Request for "${target.title}".`,
+            }
+          : null;
+
+        if (isSupabaseConfigured) {
+          try {
+            await cancelCuratorReviewInSupabase(listingId);
+            setListings((prev) =>
+              prev.map((item) =>
+                item.id === listingId
+                  ? {
+                      ...item,
+                      curatorRequested: false,
+                      curatorRequestedBy: undefined,
+                    }
+                  : item
+              )
+            );
+            if (cancelMsg) {
+              try {
+                const saved = await insertMessageToSupabase(cancelMsg);
+                setMessages((prev) =>
+                  prev.some((m) => m.id === saved.id)
+                    ? prev
+                    : [...prev, saved]
+                );
+              } catch (err) {
+                console.error(
+                  "[VirasatSupabase] Exhibition withdraw message error:",
+                  err
+                );
+              }
+            }
+          } catch (err) {
+            console.error(
+              "[VirasatSupabase] Cancel curator review error:",
+              err
+            );
+          }
+          return;
+        }
+
+        setListings((prev) => clearCuratorRequested(prev, listingId));
+        if (cancelMsg) {
+          setMessages((prev) => appendDirectMessage(prev, cancelMsg));
+        }
       }
     );
   };
@@ -500,6 +571,7 @@ export function useMarketplaceState() {
     handleSendMessage,
     handleAdvanceDealState,
     handleRequestCuratorReview,
+    handleCancelCuratorReview,
     handleSignOut,
     handleDeleteAccount,
     handleRefreshVault,

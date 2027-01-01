@@ -146,3 +146,19 @@ export async function requestCuratorReviewInSupabase(
   }
 }
 
+
+export async function cancelCuratorReviewInSupabase(
+  listingId: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  const { error } = await supabase.rpc("cancel_curator_review", {
+    p_listing_id: listingId,
+  });
+
+  if (error) {
+    console.error("[VirasatSupabase] Cancel curator request failed:", error.message);
+    throw new Error(error.message || "Could not withdraw exhibition request.");
+  }
+}

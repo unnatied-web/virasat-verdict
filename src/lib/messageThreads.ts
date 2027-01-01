@@ -212,3 +212,15 @@ export function countInboxUnread(
     0
   );
 }
+
+export function canCancelCuratorReview(
+  listing: ArtifactListing,
+  currentUserId?: string
+): boolean {
+  if (listing.isSample || !listing.curatorRequested || !currentUserId) {
+    return false;
+  }
+  if (listing.sellerId === currentUserId) return true;
+  if (listing.curatorRequestedBy === currentUserId) return true;
+  return !listing.curatorRequestedBy;
+}

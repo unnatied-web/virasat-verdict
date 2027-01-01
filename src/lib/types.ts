@@ -183,6 +183,7 @@ export interface ArtifactListing {
   possibleAntiquityOver100Years: boolean;
   museumOptIn: boolean;
   curatorRequested?: boolean;
+  curatorRequestedBy?: string;
   dealState: DealState;
   insights?: ArtifactInsights;
   isSample?: boolean;

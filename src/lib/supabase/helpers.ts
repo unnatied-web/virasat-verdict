@@ -47,6 +47,7 @@ export interface ListingRow {
   possible_antiquity_over_100_years: boolean;
   museum_opt_in: boolean;
   curator_requested: boolean;
+  curator_requested_by?: string | null;
   deal_state: string;
   insights: ArtifactInsights | null;
   created_at: string;
@@ -183,6 +184,7 @@ export function mapListingRow(row: ListingRow, includePhone: boolean): ArtifactL
     possibleAntiquityOver100Years: row.possible_antiquity_over_100_years,
     museumOptIn: row.museum_opt_in,
     curatorRequested: row.curator_requested,
+    curatorRequestedBy: row.curator_requested_by ?? undefined,
     dealState: (row.deal_state as DealState) || "LISTED",
     insights: row.insights ?? {
       impressions: 12,

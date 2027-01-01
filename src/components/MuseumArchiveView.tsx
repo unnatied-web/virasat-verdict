@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Landmark } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Landmark, RotateCcw } from "lucide-react";
 import { formatINR } from "@/lib/format";
-import { canRequestCuratorReview } from "@/lib/messageThreads";
+import { canCancelCuratorReview, canRequestCuratorReview } from "@/lib/messageThreads";
 import { ArtifactListing } from "@/lib/types";
 import { ArtifactFrame } from "./ArtifactFrame";
 
@@ -12,6 +12,7 @@ interface MuseumArchiveViewProps {
   currentUserId?: string;
   onSelectListing: (listing: ArtifactListing) => void;
   onRequestCuratorReview: (listingId: string) => void;
+  onCancelCuratorReview: (listingId: string) => void;
 }
 
 export function MuseumArchiveView({
@@ -19,6 +20,7 @@ export function MuseumArchiveView({
   currentUserId,
   onSelectListing,
   onRequestCuratorReview,
+  onCancelCuratorReview,
 }: MuseumArchiveViewProps) {
   const optInListings = listings.filter((item) => item.museumOptIn);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -169,9 +171,25 @@ export function MuseumArchiveView({
                         OPEN EXHIBITION DOSSIER
                       </button>
                       {item.curatorRequested ? (
-                        <div className="flex items-center justify-center gap-2 border border-[#2D5A3D] bg-[#F2F7F4] py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#2D5A3D]">
-                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          <span>CURATOR REVIEW REQUESTED</span>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-center gap-2 border border-[#2D5A3D] bg-[#F2F7F4] py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#2D5A3D]">
+                            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            <span>CURATOR REVIEW REQUESTED</span>
+                          </div>
+                          {canCancelCuratorReview(item, currentUserId) && (
+                            <button
+                              type="button"
+                              onClick={() => onCancelCuratorReview(item.id)}
+                              className="flex w-full cursor-pointer items-center justify-center gap-1.5 border border-[#6B141E]/45 bg-white py-2 text-[9px] tracking-[0.2em] uppercase text-[#6B141E] transition-colors hover:bg-[#6B141E] hover:text-white"
+                            >
+                              <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
+                              <span>
+                                {item.sellerId === currentUserId
+                                  ? "CLEAR EXHIBITION REQUEST"
+                                  : "WITHDRAW REQUEST"}
+                              </span>
+                            </button>
+                          )}
                         </div>
                       ) : !canRequestCuratorReview(item, currentUserId) ? (
                         <div className="flex items-center justify-center gap-2 border border-[#E6DDD0] bg-white py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#7A7269]">

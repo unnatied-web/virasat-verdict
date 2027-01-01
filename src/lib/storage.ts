@@ -143,10 +143,22 @@ export function updateListingDealState(
 
 export function markCuratorRequested(
   current: ArtifactListing[],
+  listingId: string,
+  requestedBy?: string
+): ArtifactListing[] {
+  const updated = current.map((item) =>
+    item.id === listingId ? { ...item, curatorRequested: true, curatorRequestedBy: requestedBy } : item
+  );
+  saveListings(updated);
+  return updated;
+}
+
+export function clearCuratorRequested(
+  current: ArtifactListing[],
   listingId: string
 ): ArtifactListing[] {
   const updated = current.map((item) =>
-    item.id === listingId ? { ...item, curatorRequested: true } : item
+    item.id === listingId ? { ...item, curatorRequested: false, curatorRequestedBy: undefined } : item
   );
   saveListings(updated);
   return updated;
