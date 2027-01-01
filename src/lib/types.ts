@@ -1,4 +1,4 @@
-export type UserRole = "buyer" | "seller" | "museum";
+export type UserRole = "buyer" | "seller" | "museum" | "inbox";
 
 export type ArtifactCategory =
   | "Royal Jewellery"

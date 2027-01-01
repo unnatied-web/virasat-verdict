@@ -23,6 +23,7 @@ interface CoutureNavbarProps {
   onSearchChange: (value: string) => void;
   onSearchSubmit?: () => void;
   totalVaultCount: number;
+  inboxThreadCount?: number;
   currentUser: UserAccount | null;
   onOpenAuth: () => void;
   onOpenConcierge: () => void;
@@ -34,6 +35,7 @@ const ROLE_TABS: Array<{ id: UserRole; label: string; mobileLabel: string }> = [
   { id: "buyer", label: "MARKETPLACE", mobileLabel: "VAULT" },
   { id: "seller", label: "SELLER ATELIER", mobileLabel: "SELL" },
   { id: "museum", label: "MUSEUM ARCHIVE", mobileLabel: "MUSEUM" },
+  { id: "inbox", label: "INBOX", mobileLabel: "INBOX" },
 ];
 
 const QUICK_SEARCH_CHIPS = [
@@ -56,6 +58,7 @@ export function CoutureNavbar({
   onSearchChange,
   onSearchSubmit,
   totalVaultCount,
+  inboxThreadCount = 0,
   currentUser,
   onOpenAuth,
   onOpenConcierge,
@@ -138,6 +141,17 @@ export function CoutureNavbar({
           type="button"
           onClick={() => {
             setAccountMenuOpen(false);
+            onRoleChange("inbox");
+          }}
+          className="w-full cursor-pointer bg-[#6B141E] py-2.5 text-[10px] tracking-[0.2em] uppercase text-white hover:bg-[#520F17]"
+        >
+          OPEN INBOX{inboxThreadCount > 0 ? ` (${inboxThreadCount})` : ""}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAccountMenuOpen(false);
             onRoleChange("seller");
           }}
           className="w-full cursor-pointer border border-[#14110F] py-2.5 text-[10px] tracking-[0.2em] uppercase text-[#14110F] hover:bg-[#14110F] hover:text-white"
@@ -203,7 +217,7 @@ export function CoutureNavbar({
         <div className="grid grid-cols-3 items-center py-3 md:py-5">
           <nav
             aria-label="Workspace Switcher"
-            className="hidden items-center gap-6 md:flex"
+            className="hidden items-center gap-3.5 lg:gap-5 md:flex"
           >
             {ROLE_TABS.map((tab) => {
               const active = role === tab.id;
@@ -212,13 +226,18 @@ export function CoutureNavbar({
                   key={tab.id}
                   type="button"
                   onClick={() => onRoleChange(tab.id)}
-                  className={`cursor-pointer pb-1 text-[11px] tracking-[0.22em] transition-colors ${
+                  className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap pb-1 text-[10px] tracking-[0.16em] transition-colors xl:text-[11px] xl:tracking-[0.2em] ${
                     active
                       ? "border-b border-[#6B141E] font-medium text-[#14110F]"
                       : "text-[#7A7269] hover:text-[#14110F]"
                   }`}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {tab.id === "inbox" && inboxThreadCount > 0 && (
+                    <span className="rounded-full bg-[#6B141E] px-1.5 py-0.5 text-[9px] leading-none text-white">
+                      {inboxThreadCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -332,13 +351,18 @@ export function CoutureNavbar({
                   key={tab.id}
                   type="button"
                   onClick={() => onRoleChange(tab.id)}
-                  className={`whitespace-nowrap py-0.5 text-[10px] tracking-[0.18em] ${
+                  className={`flex items-center gap-1 whitespace-nowrap py-0.5 text-[10px] tracking-[0.18em] ${
                     role === tab.id
                       ? "border-b border-[#6B141E] font-medium text-[#6B141E]"
                       : "text-[#7A7269]"
                   }`}
                 >
-                  {tab.mobileLabel}
+                  <span>{tab.mobileLabel}</span>
+                  {tab.id === "inbox" && inboxThreadCount > 0 && (
+                    <span className="rounded-full bg-[#6B141E] px-1.5 py-0.5 text-[8px] leading-none text-white">
+                      {inboxThreadCount}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>

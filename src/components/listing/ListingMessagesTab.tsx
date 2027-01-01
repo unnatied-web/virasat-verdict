@@ -45,8 +45,8 @@ export function ListingMessagesTab({
   const [messageDraft, setMessageDraft] = useState("");
   const [selectedBuyerId, setSelectedBuyerId] = useState<string | null>(null);
 
-  const isPublicOwnerView = isOwner && viewRole !== "seller";
-  const isSellerInbox = isOwner && viewRole === "seller";
+  const isPublicOwnerView = isOwner && viewRole !== "seller" && viewRole !== "inbox";
+  const isSellerInbox = isOwner && (viewRole === "seller" || viewRole === "inbox");
 
   const sellerThreads = useMemo(
     () =>

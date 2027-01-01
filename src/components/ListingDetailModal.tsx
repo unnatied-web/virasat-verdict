@@ -97,7 +97,7 @@ export function ListingDetailModal({
   const distanceKm = calculateDistanceKm(activeCity, listing.city);
   const isOwner = Boolean(currentUser && listing.sellerId === currentUser.id);
   const isSample = Boolean(listing.isSample);
-  const isPublicOwnerView = isOwner && viewRole !== "seller";
+  const isPublicOwnerView = isOwner && viewRole !== "seller" && viewRole !== "inbox";
   const visibleMessages = isPublicOwnerView
     ? []
     : isOwner

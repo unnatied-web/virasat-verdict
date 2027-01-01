@@ -81,13 +81,97 @@ export function canUserSendMessage(params: {
     return { allowed: true };
   }
   const isOwner = listing.sellerId === currentUserId;
-  if (isOwner && viewRole !== "seller") {
+  if (isOwner && viewRole !== "seller" && viewRole !== "inbox") {
     return { allowed: false, reason: "owner_public_pov" };
   }
   if (isOwner && (!targetBuyerId || targetBuyerId === currentUserId)) {
     return { allowed: false, reason: "no_thread_selected" };
   }
   return { allowed: true };
+}
+
+export interface InboxConversation {
+  key: string;
+  listingId: string;
+  listingTitle: string;
+  listing?: ArtifactListing;
+  buyerId: string;
+  perspective: "buying" | "selling";
+  counterpartName: string;
+  counterpartCity: string;
+  counterpartRole: "buyer" | "seller";
+  messages: DirectMessage[];
+  lastMessageAt: string;
+  lastMessagePreview: string;
+  lastSenderId: string;
+}
+
+export function buildUserInboxThreads(
+  messages: DirectMessage[],
+  listings: ArtifactListing[],
+  currentUserId?: string
+): InboxConversation[] {
+  if (!currentUserId) return [];
+  const listingMap = new Map(listings.map((item) => [item.id, item]));
+  const grouped = new Map<string, DirectMessage[]>();
+
+  for (const msg of messages) {
+    const threadBuyerId = msg.buyerId || msg.senderId;
+    if (!threadBuyerId) continue;
+    const listing = listingMap.get(msg.listingId);
+    const isSeller = listing?.sellerId === currentUserId;
+    if (isSeller && threadBuyerId === currentUserId) continue;
+    if (!isSeller && threadBuyerId !== currentUserId) continue;
+
+    const key = `${msg.listingId}::${threadBuyerId}`;
+    const bucket = grouped.get(key);
+    if (bucket) {
+      bucket.push(msg);
+    } else {
+      grouped.set(key, [msg]);
+    }
+  }
+
+  const threads: InboxConversation[] = [];
+  for (const [key, list] of grouped.entries()) {
+    const sorted = [...list].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+    );
+    const latest = sorted[sorted.length - 1];
+    const listing = listingMap.get(latest.listingId);
+    const threadBuyerId = latest.buyerId || latest.senderId;
+    const isSeller = listing?.sellerId === currentUserId;
+
+    const buyerMsg = sorted.find((m) => m.senderRole === "buyer");
+    const sellerMsg = sorted.find((m) => m.senderRole === "seller");
+
+    threads.push({
+      key,
+      listingId: latest.listingId,
+      listingTitle: listing?.title || latest.listingTitle,
+      listing,
+      buyerId: threadBuyerId,
+      perspective: isSeller ? "selling" : "buying",
+      counterpartName: isSeller
+        ? buyerMsg?.senderName || sorted[0].senderName
+        : sellerMsg?.senderName ||
+          listing?.sellerShopName ||
+          listing?.sellerName ||
+          "Consignor",
+      counterpartCity: isSeller
+        ? buyerMsg?.senderCity || sorted[0].senderCity
+        : sellerMsg?.senderCity || listing?.city || "",
+      counterpartRole: isSeller ? "buyer" : "seller",
+      messages: sorted,
+      lastMessageAt: latest.createdAt,
+      lastMessagePreview: latest.text,
+      lastSenderId: latest.senderId,
+    });
+  }
+
+  return threads.sort(
+    (a, b) => Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt)
+  );
 }
 
 export function canRequestCuratorReview(

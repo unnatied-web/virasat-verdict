@@ -73,6 +73,12 @@ export function useMarketplaceState() {
     }
   };
 
+  const handleRefreshMessages = async () => {
+    if (!isSupabaseConfigured) return;
+    const liveMessages = await fetchMessagesFromSupabase();
+    setMessages(liveMessages);
+  };
+
   const handleRoleChange = (nextRole: UserRole) => {
     if (nextRole === "seller" && !currentUser) {
       requireAuth(
@@ -80,6 +86,16 @@ export function useMarketplaceState() {
         () => setRole("seller")
       );
       return;
+    }
+    if (nextRole === "inbox" && !currentUser) {
+      requireAuth(
+        "Sign in with a verified 18+ account to open your private inbox and chat with collectors or sellers.",
+        () => setRole("inbox")
+      );
+      return;
+    }
+    if (nextRole === "inbox" && isSupabaseConfigured) {
+      void handleRefreshMessages();
     }
     setRole(nextRole);
   };
@@ -443,5 +459,6 @@ export function useMarketplaceState() {
     handleSignOut,
     handleDeleteAccount,
     handleRefreshVault,
+    handleRefreshMessages,
   };
 }

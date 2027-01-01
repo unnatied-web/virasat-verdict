@@ -3,11 +3,13 @@
 import { AiConciergeDrawer } from "@/components/AiConciergeDrawer";
 import { AuthModal } from "@/components/AuthModal";
 import { CoutureNavbar } from "@/components/CoutureNavbar";
+import { InboxView } from "@/components/InboxView";
 import { ListingDetailModal } from "@/components/ListingDetailModal";
 import { MarketplaceView } from "@/components/MarketplaceView";
 import { MuseumArchiveView } from "@/components/MuseumArchiveView";
 import { SellerAtelierView } from "@/components/SellerAtelierView";
 import { TermsModal } from "@/components/TermsModal";
+import { buildUserInboxThreads } from "@/lib/messageThreads";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { useMarketplaceState } from "@/hooks/useMarketplaceState";
 
@@ -51,7 +53,14 @@ export default function HomePage() {
     handleSignOut,
     handleDeleteAccount,
     handleRefreshVault,
+    handleRefreshMessages,
   } = useMarketplaceState();
+
+  const inboxThreadCount = buildUserInboxThreads(
+    messages,
+    listings,
+    currentUser?.id
+  ).length;
 
   return (
     <div className="min-h-screen bg-white text-[#14110F]">
@@ -64,6 +73,7 @@ export default function HomePage() {
         onSearchChange={setSearchQuery}
         onSearchSubmit={handleSearchSubmit}
         totalVaultCount={listings.length}
+        inboxThreadCount={inboxThreadCount}
         currentUser={currentUser}
         onOpenAuth={() => {
           setAuthReason(undefined);
@@ -112,6 +122,19 @@ export default function HomePage() {
             currentUserId={currentUser?.id}
             onSelectListing={(item) => handleSelectListing(item, "dossier")}
             onRequestCuratorReview={handleRequestCuratorReview}
+          />
+        )}
+
+        {role === "inbox" && currentUser && (
+          <InboxView
+            currentUser={currentUser}
+            listings={listings}
+            allMessages={messages}
+            onSendMessage={handleSendMessage}
+            onOpenListing={handleSelectListing}
+            onExploreMarketplace={() => handleRoleChange("buyer")}
+            onRefreshMessages={handleRefreshMessages}
+            onAdultVerified={(updatedUser) => setCurrentUser(updatedUser)}
           />
         )}
       </main>

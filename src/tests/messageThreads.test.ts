@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildUserInboxThreads,
   canRequestCuratorReview,
   canUserSendMessage,
   filterBuyerThreadMessages,
@@ -137,5 +138,53 @@ describe("Threaded Inbox & Self-Listing POV Guards", () => {
   it("blocks owners from requesting curator/exhibition review on their own listing", () => {
     expect(canRequestCuratorReview(MOCK_LISTING, "seller-1")).toBe(false);
     expect(canRequestCuratorReview(MOCK_LISTING, "buyer-a")).toBe(true);
+  });
+
+  it("builds unified WhatsApp-style inbox threads across Buying and Selling while excluding self-chats", () => {
+    const otherListing: ArtifactListing = {
+      ...MOCK_LISTING,
+      id: "lot-2",
+      title: "Banarasi Silk Saree",
+      sellerId: "seller-2",
+      sellerName: "Raghav Textiles",
+      city: "Varanasi",
+    };
+    const combinedMessages: DirectMessage[] = [
+      ...MOCK_MESSAGES,
+      {
+        id: "m5",
+        listingId: "lot-2",
+        listingTitle: "Banarasi Silk Saree",
+        buyerId: "seller-1",
+        senderId: "seller-1",
+        senderName: "Unnati",
+        senderRole: "buyer",
+        senderCity: "Raipur",
+        text: "Is the zari pure silver?",
+        createdAt: "2026-12-24T12:00:00Z",
+      },
+    ];
+
+    const threads = buildUserInboxThreads(
+      combinedMessages,
+      [MOCK_LISTING, otherListing],
+      "seller-1"
+    );
+    expect(threads).toHaveLength(3);
+    expect(threads[0].perspective).toBe("buying");
+    expect(threads[0].counterpartName).toBe("Raghav Textiles");
+    expect(threads[1].perspective).toBe("selling");
+    expect(threads[1].buyerId).toBe("buyer-b");
+    expect(threads[2].perspective).toBe("selling");
+    expect(threads[2].buyerId).toBe("buyer-a");
+
+    expect(
+      canUserSendMessage({
+        listing: MOCK_LISTING,
+        currentUserId: "seller-1",
+        viewRole: "inbox",
+        targetBuyerId: "buyer-a",
+      })
+    ).toEqual({ allowed: true });
   });
 });
