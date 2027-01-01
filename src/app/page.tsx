@@ -9,7 +9,7 @@ import { MarketplaceView } from "@/components/MarketplaceView";
 import { MuseumArchiveView } from "@/components/MuseumArchiveView";
 import { SellerAtelierView } from "@/components/SellerAtelierView";
 import { TermsModal } from "@/components/TermsModal";
-import { buildUserInboxThreads } from "@/lib/messageThreads";
+import { buildUserInboxThreads, countInboxUnread } from "@/lib/messageThreads";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { useMarketplaceState } from "@/hooks/useMarketplaceState";
 
@@ -54,13 +54,21 @@ export default function HomePage() {
     handleDeleteAccount,
     handleRefreshVault,
     handleRefreshMessages,
+    threadReadMap,
+    handleMarkThreadRead,
   } = useMarketplaceState();
 
-  const inboxThreadCount = buildUserInboxThreads(
+  const inboxThreads = buildUserInboxThreads(
     messages,
     listings,
     currentUser?.id
-  ).length;
+  );
+  const inboxThreadCount = inboxThreads.length;
+  const inboxUnreadCount = countInboxUnread(
+    inboxThreads,
+    currentUser?.id,
+    threadReadMap
+  );
 
   return (
     <div className="min-h-screen bg-white text-[#14110F]">
@@ -74,6 +82,7 @@ export default function HomePage() {
         onSearchSubmit={handleSearchSubmit}
         totalVaultCount={listings.length}
         inboxThreadCount={inboxThreadCount}
+        inboxUnreadCount={inboxUnreadCount}
         currentUser={currentUser}
         onOpenAuth={() => {
           setAuthReason(undefined);
@@ -130,6 +139,8 @@ export default function HomePage() {
             currentUser={currentUser}
             listings={listings}
             allMessages={messages}
+            threadReadMap={threadReadMap}
+            onMarkThreadRead={handleMarkThreadRead}
             onSendMessage={handleSendMessage}
             onOpenListing={handleSelectListing}
             onExploreMarketplace={() => handleRoleChange("buyer")}

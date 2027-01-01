@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { validateListingDealTransition } from "@/lib/dsa/dealGraph";
 import {
   buildUserInboxThreads,
   canRequestCuratorReview,
   canUserSendMessage,
+  countInboxUnread,
+  countThreadUnread,
   filterBuyerThreadMessages,
   groupMessagesByBuyerThread,
 } from "@/lib/messageThreads";
@@ -186,5 +189,46 @@ describe("Threaded Inbox & Self-Listing POV Guards", () => {
         targetBuyerId: "buyer-a",
       })
     ).toEqual({ allowed: true });
+  });
+
+  it("tracks unread counts per thread and clears them after mark-as-read", () => {
+    const threads = buildUserInboxThreads(
+      MOCK_MESSAGES,
+      [MOCK_LISTING],
+      "seller-1"
+    );
+    expect(countInboxUnread(threads, "seller-1", {})).toBe(2);
+
+    const buyerBThread = threads.find((t) => t.buyerId === "buyer-b")!;
+    expect(countThreadUnread(buyerBThread, "seller-1")).toBe(1);
+    expect(
+      countThreadUnread(buyerBThread, "seller-1", buyerBThread.lastMessageAt)
+    ).toBe(0);
+    expect(
+      countInboxUnread(threads, "seller-1", {
+        [buyerBThread.key]: buyerBThread.lastMessageAt,
+      })
+    ).toBe(1);
+  });
+
+  it("enforces DealGraph state guards for live and sample listings", () => {
+    const labRequired = { ...MOCK_LISTING, requiresPhysicalLabCheck: true };
+    expect(
+      validateListingDealTransition(labRequired, "ESCROW_LOCKED").allowed
+    ).toBe(false);
+    expect(
+      validateListingDealTransition(labRequired, "LAB_VERIFICATION_REQUIRED")
+        .allowed
+    ).toBe(true);
+    expect(
+      validateListingDealTransition(
+        { ...MOCK_LISTING, isSample: true },
+        "ESCROW_LOCKED"
+      ).allowed
+    ).toBe(false);
+    expect(
+      validateListingDealTransition(MOCK_LISTING, "OWNERSHIP_TRANSFERRED")
+        .allowed
+    ).toBe(false);
   });
 });

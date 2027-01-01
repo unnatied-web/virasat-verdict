@@ -53,3 +53,27 @@ export async function insertMessageToSupabase(
 
   return mapMessageRow(data as MessageRow);
 }
+
+export function subscribeToMessagesInSupabase(
+  onInsert: (message: DirectMessage) => void
+): () => void {
+  const supabase = getSupabaseClient();
+  if (!supabase) return () => {};
+
+  const channel = supabase
+    .channel("virasat-messages-realtime")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "messages" },
+      (payload) => {
+        const row = payload.new as MessageRow | undefined;
+        if (!row?.id) return;
+        onInsert(mapMessageRow(row));
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}

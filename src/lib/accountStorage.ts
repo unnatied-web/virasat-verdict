@@ -181,3 +181,32 @@ function maskKycNumber(idNumber: string): string {
   if (cleaned.length <= 4) return "••••";
   return `${"•".repeat(Math.max(4, cleaned.length - 4))}${cleaned.slice(-4)}`;
 }
+
+const INBOX_READ_PREFIX = "virasat_verdict_inbox_read_v1_";
+
+export function loadInboxReadMap(userId: string): Record<string, string> {
+  if (typeof window === "undefined" || !userId) return {};
+  try {
+    const raw = window.localStorage.getItem(`${INBOX_READ_PREFIX}${userId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveInboxReadMap(
+  userId: string,
+  map: Record<string, string>
+): void {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    window.localStorage.setItem(
+      `${INBOX_READ_PREFIX}${userId}`,
+      JSON.stringify(map)
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { appendDirectMessage, deleteUserAccount, logoutCurrentUser, saveUserSellerProfile, toggleSavedListingForUser } from "@/lib/accountStorage";
+import { useCallback, useMemo, useState } from "react";
+import { appendDirectMessage, deleteUserAccount, loadInboxReadMap, logoutCurrentUser, saveInboxReadMap, saveUserSellerProfile, toggleSavedListingForUser } from "@/lib/accountStorage";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
+import { validateListingDealTransition } from "@/lib/dsa/dealGraph";
 import { canRequestCuratorReview, canUserSendMessage } from "@/lib/messageThreads";
 import { advanceDealStateInSupabase, deleteListingFromSupabase, deleteSupabaseUserData, fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSampleShowcaseListings, incrementMetricInSupabase, insertListingToSupabase, insertMessageToSupabase, requestCuratorReviewInSupabase, signOutSupabase, updateSupabaseProfile } from "@/lib/supabaseData";
 import { addListing, deleteListing, deleteListingsBySeller, markCuratorRequested, recordListingMetric, resetVault, updateListingDealState } from "@/lib/storage";
@@ -33,7 +34,46 @@ export function useMarketplaceState() {
     ((user: UserAccount) => void) | null
   >(null);
 
-  useVaultHydration({ setListings, setCurrentUser, setActiveCity, setMessages });
+  const [threadReadState, setThreadReadState] = useState<{
+    userId: string | null;
+    map: Record<string, string>;
+  }>({ userId: null, map: {} });
+
+  const threadReadMap = useMemo(() => {
+    if (!currentUser) return {};
+    if (threadReadState.userId === currentUser.id) return threadReadState.map;
+    return loadInboxReadMap(currentUser.id);
+  }, [currentUser, threadReadState]);
+
+  const handleMarkThreadRead = useCallback(
+    (threadKey: string, readAtIso: string) => {
+      if (!currentUser) return;
+      setThreadReadState((prev) => {
+        const base =
+          prev.userId === currentUser.id
+            ? prev.map
+            : loadInboxReadMap(currentUser.id);
+        const existing = base[threadKey];
+        if (existing && Date.parse(existing) >= Date.parse(readAtIso)) {
+          return prev.userId === currentUser.id
+            ? prev
+            : { userId: currentUser.id, map: base };
+        }
+        const nextMap = { ...base, [threadKey]: readAtIso };
+        saveInboxReadMap(currentUser.id, nextMap);
+        return { userId: currentUser.id, map: nextMap };
+      });
+    },
+    [currentUser]
+  );
+
+  useVaultHydration({
+    currentUserId: currentUser?.id,
+    setListings,
+    setCurrentUser,
+    setActiveCity,
+    setMessages,
+  });
 
   const selectedListing =
     listings.find((item) => item.id === selectedListingId) ?? null;
@@ -272,7 +312,7 @@ export function useMarketplaceState() {
         if (isSupabaseConfigured) {
           try {
             const saved = await insertMessageToSupabase(msgInput);
-            setMessages((prev) => [...prev, saved]);
+            setMessages((prev) => prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]);
             if (senderRole === "buyer") {
               setListings((prev) =>
                 recordListingMetric(prev, listing.id, "enquiries")
@@ -299,7 +339,11 @@ export function useMarketplaceState() {
 
   const handleAdvanceDealState = (listingId: string, nextState: DealState) => {
     const target = listings.find((l) => l.id === listingId);
-    if (target?.isSample) return;
+    const transition = validateListingDealTransition(target, nextState);
+    if (!transition.allowed) {
+      console.warn("[VirasatDealGraph]", transition.reason);
+      return;
+    }
 
     requireAuth(
       "Sign in to track your offline verification checklist.",
@@ -356,7 +400,7 @@ export function useMarketplaceState() {
           );
           try {
             const saved = await insertMessageToSupabase(autoMsg);
-            setMessages((prev) => [...prev, saved]);
+            setMessages((prev) => prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]);
           } catch (err) {
             console.error("[VirasatSupabase] Exhibition message error:", err);
           }
@@ -460,5 +504,7 @@ export function useMarketplaceState() {
     handleDeleteAccount,
     handleRefreshVault,
     handleRefreshMessages,
+    threadReadMap,
+    handleMarkThreadRead,
   };
 }

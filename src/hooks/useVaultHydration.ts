@@ -3,11 +3,12 @@
 import { Dispatch, SetStateAction, useEffect } from "react";
 import { getCurrentUser, loadMessages } from "@/lib/accountStorage";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabaseClient";
-import { fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSupabaseCurrentUser } from "@/lib/supabaseData";
+import { fetchLiveListingsFromSupabase, fetchMessagesFromSupabase, getSupabaseCurrentUser, subscribeToMessagesInSupabase } from "@/lib/supabaseData";
 import { loadListings } from "@/lib/storage";
 import { ArtifactListing, DirectMessage, UserAccount } from "@/lib/types";
 
 interface VaultHydrationSetters {
+  currentUserId?: string;
   setListings: Dispatch<SetStateAction<ArtifactListing[]>>;
   setCurrentUser: Dispatch<SetStateAction<UserAccount | null>>;
   setActiveCity: Dispatch<SetStateAction<string>>;
@@ -15,6 +16,7 @@ interface VaultHydrationSetters {
 }
 
 export function useVaultHydration({
+  currentUserId,
   setListings,
   setCurrentUser,
   setActiveCity,
@@ -85,4 +87,13 @@ export function useVaultHydration({
       authSub?.data.subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !currentUserId) return;
+    return subscribeToMessagesInSupabase((incoming) => {
+      setMessages((prev) =>
+        prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+      );
+    });
+  }, [currentUserId, setMessages]);
 }

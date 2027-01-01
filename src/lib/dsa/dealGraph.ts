@@ -1,13 +1,5 @@
 import { formatDealStateLabel } from "@/lib/format";
-import { DealState } from "@/lib/types";
-
-const DEAL_STAGE_ORDER: DealState[] = [
-  "LISTED",
-  "LAB_VERIFICATION_REQUIRED",
-  "ESCROW_LOCKED",
-  "ADVOCATE_HANDOFF_SCHEDULED",
-  "OWNERSHIP_TRANSFERRED",
-];
+import { ArtifactListing, DealState } from "@/lib/types";
 
 const ADJACENCY_MAP: Record<DealState, DealState[]> = {
   LISTED: ["LAB_VERIFICATION_REQUIRED", "ESCROW_LOCKED"],
@@ -17,7 +9,7 @@ const ADJACENCY_MAP: Record<DealState, DealState[]> = {
   OWNERSHIP_TRANSFERRED: [],
 };
 
-interface TransitionResult {
+export interface TransitionResult {
   allowed: boolean;
   reason?: string;
 }
@@ -46,6 +38,28 @@ export function canTransitionDeal(
   }
 
   return { allowed: true };
+}
+
+export function validateListingDealTransition(
+  listing:
+    | Pick<ArtifactListing, "isSample" | "dealState" | "requiresPhysicalLabCheck">
+    | undefined,
+  nextState: DealState
+): TransitionResult {
+  if (!listing) {
+    return { allowed: false, reason: "Listing not found." };
+  }
+  if (listing.isSample) {
+    return {
+      allowed: false,
+      reason: "Showcase sample listings cannot advance deal states.",
+    };
+  }
+  return canTransitionDeal(
+    listing.dealState,
+    nextState,
+    listing.requiresPhysicalLabCheck
+  );
 }
 
 export function getNextDealState(

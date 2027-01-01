@@ -24,6 +24,7 @@ interface CoutureNavbarProps {
   onSearchSubmit?: () => void;
   totalVaultCount: number;
   inboxThreadCount?: number;
+  inboxUnreadCount?: number;
   currentUser: UserAccount | null;
   onOpenAuth: () => void;
   onOpenConcierge: () => void;
@@ -59,6 +60,7 @@ export function CoutureNavbar({
   onSearchSubmit,
   totalVaultCount,
   inboxThreadCount = 0,
+  inboxUnreadCount = 0,
   currentUser,
   onOpenAuth,
   onOpenConcierge,
@@ -145,7 +147,7 @@ export function CoutureNavbar({
           }}
           className="w-full cursor-pointer bg-[#6B141E] py-2.5 text-[10px] tracking-[0.2em] uppercase text-white hover:bg-[#520F17]"
         >
-          OPEN INBOX{inboxThreadCount > 0 ? ` (${inboxThreadCount})` : ""}
+          OPEN INBOX{inboxUnreadCount > 0 ? ` (${inboxUnreadCount} NEW)` : inboxThreadCount > 0 ? ` (${inboxThreadCount})` : ""}
         </button>
 
         <button
@@ -233,11 +235,16 @@ export function CoutureNavbar({
                   }`}
                 >
                   <span>{tab.label}</span>
-                  {tab.id === "inbox" && inboxThreadCount > 0 && (
-                    <span className="rounded-full bg-[#6B141E] px-1.5 py-0.5 text-[9px] leading-none text-white">
-                      {inboxThreadCount}
-                    </span>
-                  )}
+                  {tab.id === "inbox" &&
+                    (inboxUnreadCount > 0 ? (
+                      <span className="rounded-full bg-[#6B141E] px-1.5 py-0.5 text-[9px] leading-none text-white">
+                        {inboxUnreadCount}
+                      </span>
+                    ) : inboxThreadCount > 0 ? (
+                      <span className="rounded-full bg-[#EFE9DF] px-1.5 py-0.5 text-[9px] leading-none text-[#5A534B]">
+                        {inboxThreadCount}
+                      </span>
+                    ) : null)}
                 </button>
               );
             })}
@@ -358,11 +365,16 @@ export function CoutureNavbar({
                   }`}
                 >
                   <span>{tab.mobileLabel}</span>
-                  {tab.id === "inbox" && inboxThreadCount > 0 && (
-                    <span className="rounded-full bg-[#6B141E] px-1.5 py-0.5 text-[8px] leading-none text-white">
-                      {inboxThreadCount}
-                    </span>
-                  )}
+                  {tab.id === "inbox" &&
+                    (inboxUnreadCount > 0 ? (
+                      <span className="rounded-full bg-[#6B141E] px-1.5 py-0.5 text-[8px] leading-none text-white">
+                        {inboxUnreadCount}
+                      </span>
+                    ) : inboxThreadCount > 0 ? (
+                      <span className="rounded-full bg-[#EFE9DF] px-1.5 py-0.5 text-[8px] leading-none text-[#5A534B]">
+                        {inboxThreadCount}
+                      </span>
+                    ) : null)}
                 </button>
               ))}
             </div>

@@ -182,3 +182,33 @@ export function canRequestCuratorReview(
   if (currentUserId && listing.sellerId === currentUserId) return false;
   return true;
 }
+
+export function countThreadUnread(
+  thread: InboxConversation,
+  currentUserId: string,
+  lastReadIso?: string
+): number {
+  const lastReadMs = lastReadIso ? Date.parse(lastReadIso) : 0;
+  let count = 0;
+  for (const msg of thread.messages) {
+    if (msg.senderId === currentUserId) continue;
+    const msgMs = Date.parse(msg.createdAt);
+    if (!lastReadIso || Number.isNaN(lastReadMs) || msgMs > lastReadMs) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function countInboxUnread(
+  threads: InboxConversation[],
+  currentUserId: string | undefined,
+  readMap: Record<string, string>
+): number {
+  if (!currentUserId) return 0;
+  return threads.reduce(
+    (sum, thread) =>
+      sum + countThreadUnread(thread, currentUserId, readMap[thread.key]),
+    0
+  );
+}

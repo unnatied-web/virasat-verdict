@@ -10,7 +10,7 @@ import {
   Send,
 } from "lucide-react";
 import { formatINR } from "@/lib/format";
-import { buildUserInboxThreads } from "@/lib/messageThreads";
+import { buildUserInboxThreads, countThreadUnread } from "@/lib/messageThreads";
 import { ArtifactListing, DirectMessage, UserAccount } from "@/lib/types";
 import { AdultVerificationGate } from "./listing/AdultVerificationGate";
 import { formatMessageTime } from "./listing/listingModalHelpers";
@@ -21,6 +21,8 @@ interface InboxViewProps {
   currentUser: UserAccount;
   listings: ArtifactListing[];
   allMessages: DirectMessage[];
+  threadReadMap: Record<string, string>;
+  onMarkThreadRead: (threadKey: string, readAtIso: string) => void;
   onSendMessage: (
     listing: ArtifactListing,
     text: string,
@@ -37,6 +39,8 @@ export function InboxView({
   currentUser,
   listings,
   allMessages,
+  threadReadMap,
+  onMarkThreadRead,
   onSendMessage,
   onOpenListing,
   onExploreMarketplace,
@@ -89,11 +93,12 @@ export function InboxView({
   const sellingCount = allThreads.filter((t) => t.perspective === "selling").length;
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      void onRefreshMessages();
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [onRefreshMessages]);
+    if (!activeThread) return;
+    const isDesktop =
+      typeof window !== "undefined" && window.innerWidth >= 1024;
+    if (!isDesktop && !mobileChatOpen) return;
+    onMarkThreadRead(activeThread.key, activeThread.lastMessageAt);
+  }, [activeThread, mobileChatOpen, onMarkThreadRead]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -141,9 +146,12 @@ export function InboxView({
                   <p className="font-script text-3xl leading-none text-[#6B141E]">
                     Direct Inbox
                   </p>
-                  <p className="mt-1 text-[9px] tracking-[0.22em] uppercase text-[#7A7269]">
-                    {allThreads.length}{" "}
-                    {allThreads.length === 1 ? "CONVERSATION" : "CONVERSATIONS"}
+                  <p className="mt-1 flex items-center gap-1.5 text-[9px] tracking-[0.22em] uppercase text-[#7A7269]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#2D5A3D]" />
+                    <span>
+                      LIVE · {allThreads.length} 
+                      {allThreads.length === 1 ? "CONVERSATION" : "CONVERSATIONS"}
+                    </span>
                   </p>
                 </div>
                 <button
@@ -226,6 +234,11 @@ export function InboxView({
                 filteredThreads.map((thread) => {
                   const selected = thread.key === activeThread?.key;
                   const lastWasMine = thread.lastSenderId === currentUser.id;
+                  const unreadCount = countThreadUnread(
+                    thread,
+                    currentUser.id,
+                    threadReadMap[thread.key]
+                  );
                   return (
                     <button
                       key={thread.key}
@@ -233,6 +246,7 @@ export function InboxView({
                       onClick={() => {
                         setSelectedKey(thread.key);
                         setMobileChatOpen(true);
+                        onMarkThreadRead(thread.key, thread.lastMessageAt);
                       }}
                       className={`flex w-full cursor-pointer items-start gap-3 px-4 py-3.5 text-left transition-colors ${
                         selected
@@ -253,10 +267,22 @@ export function InboxView({
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-xs font-medium text-[#14110F]">
-                            {thread.counterpartName}
+                          <p className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-[#14110F]">
+                            {unreadCount > 0 && (
+                              <span
+                                aria-label="Unread messages"
+                                className="h-2 w-2 shrink-0 rounded-full bg-[#6B141E]"
+                              />
+                            )}
+                            <span className="truncate">{thread.counterpartName}</span>
                           </p>
-                          <span className="shrink-0 text-[9px] text-[#7A7269]">
+                          <span
+                            className={`shrink-0 text-[9px] ${
+                              unreadCount > 0
+                                ? "font-medium text-[#6B141E]"
+                                : "text-[#7A7269]"
+                            }`}
+                          >
                             {formatMessageTime(thread.lastMessageAt)}
                           </span>
                         </div>
@@ -277,12 +303,24 @@ export function InboxView({
                           </p>
                         </div>
                         <div className="mt-1 flex items-center justify-between gap-2">
-                          <p className="truncate text-[11px] text-[#5A534B]">
+                          <p
+                            className={`truncate text-[11px] ${
+                              unreadCount > 0
+                                ? "font-medium text-[#14110F]"
+                                : "text-[#5A534B]"
+                            }`}
+                          >
                             {lastWasMine ? "You: " : ""}
                             {thread.lastMessagePreview}
                           </p>
-                          <span className="shrink-0 rounded-full bg-[#EFE9DF] px-1.5 py-0.5 text-[9px] font-medium text-[#14110F]">
-                            {thread.messages.length}
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium ${
+                              unreadCount > 0
+                                ? "bg-[#6B141E] text-white"
+                                : "bg-[#EFE9DF] text-[#14110F]"
+                            }`}
+                          >
+                            {unreadCount > 0 ? unreadCount : thread.messages.length}
                           </span>
                         </div>
                       </div>
