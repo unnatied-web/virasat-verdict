@@ -5,6 +5,9 @@ export interface MarketplaceViewProps {
   activeCity: string;
   searchQuery: string;
   savedListingIds: string[];
+  savedOnly: boolean;
+  onToggleSavedOnly: () => void;
+  onClearSavedOnly: () => void;
   onClearSearch: () => void;
   onSelectListing: (listing: ArtifactListing) => void;
   onFlipListing: (listingId: string) => void;
@@ -98,4 +101,24 @@ export function getListingViews(item: ArtifactListing): number {
 export function getCreatedTimestamp(iso: string): number {
   const ts = Date.parse(iso);
   return Number.isNaN(ts) ? 0 : ts;
+}
+
+export function matchesVaultFilter(params: {
+  item: Pick<ArtifactListing, "id" | "category">;
+  selectedCategory: "ALL" | ArtifactCategory;
+  matchedIds: Set<string> | null;
+  savedOnly: boolean;
+  savedIdSet: Set<string> | null;
+}): boolean {
+  const { item, selectedCategory, matchedIds, savedOnly, savedIdSet } = params;
+  if (savedOnly && (!savedIdSet || !savedIdSet.has(item.id))) {
+    return false;
+  }
+  if (selectedCategory !== "ALL" && item.category !== selectedCategory) {
+    return false;
+  }
+  if (matchedIds !== null && !matchedIds.has(item.id)) {
+    return false;
+  }
+  return true;
 }

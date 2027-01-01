@@ -5,10 +5,10 @@ import { calculateDistanceKm, getStateForCity } from "@/data/indianCities";
 import { extractClosestK } from "@/lib/dsa/minHeap";
 import { ArtifactTrie } from "@/lib/dsa/trie";
 import { ArtifactCategory } from "@/lib/types";
-import { MarketplaceViewProps, GallerySortMode, getItemSearchKeywords, getListingViews, getCreatedTimestamp } from "./marketplaceHelpers";
+import { MarketplaceViewProps, GallerySortMode, getItemSearchKeywords, getListingViews, getCreatedTimestamp, matchesVaultFilter } from "./marketplaceHelpers";
 
 export function useMarketplaceData(props: MarketplaceViewProps) {
-  const { listings, activeCity, searchQuery, onFlipListing } = props;
+  const { listings, activeCity, searchQuery, savedListingIds, savedOnly, onFlipListing } = props;
 
   const [selectedCategory, setSelectedCategory] = useState<
     "ALL" | ArtifactCategory
@@ -102,15 +102,16 @@ export function useMarketplaceData(props: MarketplaceViewProps) {
       }
     }
 
-    const filtered = enrichedListings.filter(({ item }) => {
-      if (selectedCategory !== "ALL" && item.category !== selectedCategory) {
-        return false;
-      }
-      if (matchedIds !== null && !matchedIds.has(item.id)) {
-        return false;
-      }
-      return true;
-    });
+    const savedIdSet = savedOnly ? new Set(savedListingIds) : null;
+    const filtered = enrichedListings.filter(({ item }) =>
+      matchesVaultFilter({
+        item,
+        selectedCategory,
+        matchedIds,
+        savedOnly,
+        savedIdSet,
+      })
+    );
 
     const compareEntries = (
       a: (typeof enrichedListings)[number],
@@ -137,14 +138,14 @@ export function useMarketplaceData(props: MarketplaceViewProps) {
       .sort(compareEntries);
 
     return { liveListings: live, sampleListings: samples };
-  }, [enrichedListings, selectedCategory, searchQuery, sortMode, trie]);
+  }, [enrichedListings, selectedCategory, searchQuery, savedOnly, savedListingIds, sortMode, trie]);
 
   const totalFilteredCount = liveListings.length + sampleListings.length;
   // Auto-collapse showcase samples once 4+ live entries exist (user can always toggle)
   const showSamples =
     samplesToggleOverride !== null
       ? samplesToggleOverride
-      : liveListings.length < 4;
+      : savedOnly || liveListings.length < 4;
 
   const scrollSlides = (direction: "left" | "right") => {
     if (!slideRef.current) return;

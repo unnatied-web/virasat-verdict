@@ -31,6 +31,34 @@ export const metadata: Metadata = {
   verification: {
     google: "HVgC5BmmrrdFYgc8BpShgAIdl4HLPjNsY_O5PTCIlLY",
   },
+  metadataBase: new URL("https://virasat-verdict.vercel.app"),
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Virasat Verdict — Indian Art, Craft & Heritage Discovery",
+    description:
+      "AI-moderated Indian antiques, art, and craft discovery with hybrid-RAG buyer verification, private collector threads, and museum archive curation.",
+    url: "https://virasat-verdict.vercel.app",
+    siteName: "Virasat Verdict",
+    locale: "en_IN",
+    type: "website",
+    images: [
+      {
+        url: "/logo.png",
+        width: 512,
+        height: 512,
+        alt: "Virasat Verdict — Indian Art, Craft & Heritage",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "Virasat Verdict — Indian Art, Craft & Heritage Discovery",
+    description:
+      "AI-moderated Indian antiques & heritage discovery with strict buyer audits and direct collector messaging.",
+    images: ["/logo.png"],
+  },
 };
 
 export default function RootLayout({
